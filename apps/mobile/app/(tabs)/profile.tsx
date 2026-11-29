@@ -33,6 +33,12 @@ export default function ProfileTab() {
     { icon: 'eye-outline' as const, label: 'Önizleme', route: '/profile/preview' as const },
   ];
 
+  const campusTools = [
+    { icon: 'trophy-outline' as const, label: 'Görevler & Rozet', route: '/gamification' as const },
+    { icon: 'shield-checkmark-outline' as const, label: 'Fotoğraf Doğrula', route: '/verification' as const },
+    { icon: 'flash-outline' as const, label: 'Kampüs Boost', route: '/boost' as const },
+  ];
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
@@ -118,6 +124,19 @@ export default function ProfileTab() {
             >
               <Ionicons name={act.icon} size={20} color={colors.coral} />
               <Text style={[styles.quickLabel, { color: colors.textPrimary }]}>{act.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <View style={styles.quickGrid}>
+          {campusTools.map((tool) => (
+            <Pressable
+              key={tool.label}
+              onPress={() => router.push(tool.route)}
+              style={[styles.quickBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            >
+              <Ionicons name={tool.icon} size={19} color={colors.indigo} />
+              <Text style={[styles.quickLabel, { color: colors.textPrimary }]}>{tool.label}</Text>
             </Pressable>
           ))}
         </View>

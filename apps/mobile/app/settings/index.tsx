@@ -1,12 +1,14 @@
-// Ayarlar & Güvenlik Merkezi
+// Ayarlar, Güvenlik, KVKK Veri Dışa Aktarma ve Hesap Yönetimi
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { CampusButton, FONTS, RADII, SPACING } from '../../src/design-system';
+import { apiClient } from '../../src/lib/apiClient';
 import { registerExpoPushToken } from '../../src/lib/pushNotifications';
 import { useAuthStore } from '../../src/store/authStore';
+import { useProfileStore } from '../../src/store/profileStore';
 import { useCampusTheme, type ThemePreference } from '../../src/store/themeStore';
 
 const THEME_OPTIONS: { id: ThemePreference; label: string }[] = [
@@ -20,14 +22,52 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { colors, preference, setPreference } = useCampusTheme();
   const logout = useAuthStore((s) => s.logout);
-  const [pushStatus, setPushStatus] = useState<string | null>(null);
+  const profile = useProfileStore((s) => s.profile);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const handleEnablePush = async () => {
     const token = await registerExpoPushToken();
-    setPushStatus(
+    setNotice(
       token
         ? 'Anlık bildirimler aktif edildi!'
         : 'Bildirim izni alınamadı veya cihaz simülatörde/webde çalışıyor.',
+    );
+  };
+
+  const handleKvkkExport = async () => {
+    let payload: unknown = {
+      exportedAt: new Date().toISOString(),
+      kvkkNotice: 'UniFinder KVKK Madde 11 kişisel veri arşivi',
+      profile,
+    };
+    try {
+      payload = await apiClient.get('/v1/account/export');
+    } catch {
+      // Yerel profil arşiviyle devam et
+    }
+    await Share.share({
+      title: 'UniFinder KVKK Veri Arşivim',
+      message: JSON.stringify(payload, null, 2),
+    }).catch(() => undefined);
+    setNotice('KVKK veri arşivin paylaşım/indirme için hazırlandı.');
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Hesabı Kalıcı Sil',
+      'Hesabın, tüm mesajların ve kampüs verilerin geri döndürülemez biçimde silinecek. Emin misin?',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Kalıcı Sil',
+          style: 'destructive',
+          onPress: async () => {
+            await apiClient.delete('/v1/account').catch(() => undefined);
+            await logout();
+            router.replace('/(auth)/welcome');
+          },
+        },
+      ],
     );
   };
 
@@ -66,11 +106,17 @@ export default function SettingsScreen() {
           })}
         </View>
 
-        <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>BİLDİRİM & GİZLİLİK</Text>
+        <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>BİLDİRİM, GİZLİLİK & KVKK</Text>
         <View style={[styles.groupCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Pressable onPress={handleEnablePush} style={styles.row}>
             <Ionicons name="notifications-outline" size={20} color={colors.coral} />
             <Text style={[styles.rowText, { color: colors.textPrimary }]}>Anlık Bildirimleri Aktifleştir</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </Pressable>
+          <View style={[styles.sep, { backgroundColor: colors.border }]} />
+          <Pressable onPress={() => router.push('/verification')} style={styles.row}>
+            <Ionicons name="shield-checkmark-outline" size={20} color={colors.resonance} />
+            <Text style={[styles.rowText, { color: colors.textPrimary }]}>Private Selfie Doğrulama</Text>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </Pressable>
           <View style={[styles.sep, { backgroundColor: colors.border }]} />
@@ -79,23 +125,33 @@ export default function SettingsScreen() {
             <Text style={[styles.rowText, { color: colors.textPrimary }]}>Engellenen Kullanıcılar</Text>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </Pressable>
+          <View style={[styles.sep, { backgroundColor: colors.border }]} />
+          <Pressable onPress={handleKvkkExport} style={styles.row}>
+            <Ionicons name="download-outline" size={20} color={colors.indigo} />
+            <Text style={[styles.rowText, { color: colors.textPrimary }]}>KVKK Verilerimi Dışa Aktar (JSON)</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </Pressable>
         </View>
 
-        {pushStatus && (
+        {notice && (
           <View style={[styles.statusBox, { backgroundColor: colors.indigoSoft }]}>
-            <Text style={[styles.statusText, { color: colors.indigo }]}>{pushStatus}</Text>
+            <Text style={[styles.statusText, { color: colors.indigo }]}>{notice}</Text>
           </View>
         )}
 
         <CampusButton
           title="Oturumu Kapat"
           variant="secondary"
-          style={{ marginTop: 14 }}
+          style={{ marginTop: 12 }}
           onPress={async () => {
             await logout();
             router.replace('/(auth)/welcome');
           }}
         />
+
+        <Pressable onPress={handleDeleteAccount} style={styles.deleteBtn}>
+          <Text style={[styles.deleteText, { color: colors.danger }]}>Hesabımı Kalıcı Olarak Sil</Text>
+        </Pressable>
       </ScrollView>
     </View>
   );
@@ -106,7 +162,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.lg, paddingBottom: 12 },
   backBtn: { width: 36, height: 36, justifyContent: 'center' },
   title: { fontFamily: FONTS.extrabold, fontSize: 18 },
-  scroll: { paddingHorizontal: SPACING.lg, gap: 12, paddingBottom: 32 },
+  scroll: { paddingHorizontal: SPACING.lg, gap: 12, paddingBottom: 36 },
   sectionLabel: { fontFamily: FONTS.extrabold, fontSize: 10.5, letterSpacing: 0.9, marginTop: 6 },
   themeRow: { flexDirection: 'row', gap: 8 },
   themePill: { flex: 1, paddingVertical: 11, borderRadius: RADII.pill, borderWidth: 1, alignItems: 'center' },
@@ -117,4 +173,6 @@ const styles = StyleSheet.create({
   sep: { height: 1 },
   statusBox: { padding: 12, borderRadius: RADII.md },
   statusText: { fontFamily: FONTS.semibold, fontSize: 13 },
+  deleteBtn: { alignItems: 'center', paddingVertical: 12 },
+  deleteText: { fontFamily: FONTS.bold, fontSize: 13.5 },
 });

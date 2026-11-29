@@ -77,6 +77,16 @@ export default function RootLayout() {
             <Stack.Screen name="profile/preview" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="settings/index" options={{ animation: 'slide_from_right' }} />
             <Stack.Screen name="settings/blocked" options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="events/[id]" options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="events/create" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="groups/[id]" options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="groups/create" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="groups/settings/[id]" options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="stories/add" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="stories/[userId]" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
+            <Stack.Screen name="gamification" options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="verification" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="boost" options={{ animation: 'slide_from_right' }} />
           </Stack>
         </QueryClientProvider>
       </SafeAreaProvider>
