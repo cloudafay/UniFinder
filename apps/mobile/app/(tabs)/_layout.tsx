@@ -33,7 +33,9 @@ export default function TabsLayout() {
         name="discover"
         options={{
           title: 'Keşfet',
-          tabBarIcon: ({ color, size }) => <Ionicons name="compass-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="compass-outline" size={size} color={typeof color === 'string' ? color : colors.textMuted} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -42,28 +44,36 @@ export default function TabsLayout() {
           title: 'İstekler',
           tabBarBadge: 2,
           tabBarBadgeStyle: { backgroundColor: colors.coral, color: colors.onAccent, fontSize: 10 },
-          tabBarIcon: ({ color, size }) => <Ionicons name="sparkles-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="sparkles-outline" size={size} color={typeof color === 'string' ? color : colors.textMuted} />
+          ),
         }}
       />
       <Tabs.Screen
         name="campus"
         options={{
           title: 'Kampüs',
-          tabBarIcon: ({ color, size }) => <Ionicons name="calendar-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="calendar-outline" size={size} color={typeof color === 'string' ? color : colors.textMuted} />
+          ),
         }}
       />
       <Tabs.Screen
         name="chat"
         options={{
           title: 'Sohbet',
-          tabBarIcon: ({ color, size }) => <Ionicons name="chatbubble-ellipses-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="chatbubble-ellipses-outline" size={size} color={typeof color === 'string' ? color : colors.textMuted} />
+          ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profil',
-          tabBarIcon: ({ color, size }) => <Ionicons name="person-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="person-outline" size={size} color={typeof color === 'string' ? color : colors.textMuted} />
+          ),
         }}
       />
     </Tabs>
