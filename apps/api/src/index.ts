@@ -5,8 +5,11 @@ import { authRoutes } from './routes/auth';
 import { chatRoutes } from './routes/chat';
 import { discoverRoutes } from './routes/discover';
 import { healthRoutes } from './routes/health';
+import { mediaRoutes } from './routes/media';
 import { musicRoutes } from './routes/music';
+import { notificationRoutes } from './routes/notifications';
 import { profileRoutes } from './routes/profiles';
+import { safetyRoutes } from './routes/safety';
 import { handleScheduledCron } from './cron';
 import type { AppBindings, AppEnv } from './types';
 
@@ -43,8 +46,11 @@ app.use('*', async (c, next) => {
 
 app.route('/', healthRoutes);
 app.route('/v1/auth', authRoutes);
+app.route('/v1/media', mediaRoutes);
 app.route('/v1/music', musicRoutes);
 app.route('/v1/profiles', profileRoutes);
+app.route('/v1/safety', safetyRoutes);
+app.route('/v1', notificationRoutes);
 app.route('/v1', discoverRoutes);
 app.route('/v1', chatRoutes);
 

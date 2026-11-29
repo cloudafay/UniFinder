@@ -14,7 +14,13 @@ export const dbMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
 
 export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   const header = c.req.header('Authorization');
-  if (!header?.startsWith('Bearer ')) {
+  const isWsUpgrade = c.req.header('Upgrade')?.toLowerCase() === 'websocket';
+  const queryToken = isWsUpgrade ? c.req.query('token') : undefined;
+  const token = header?.startsWith('Bearer ')
+    ? header.slice('Bearer '.length).trim()
+    : queryToken?.trim();
+
+  if (!token) {
     return c.json({ error: 'Oturum gerekli.' }, 401);
   }
 
@@ -24,7 +30,6 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   }
 
   try {
-    const token = header.slice('Bearer '.length).trim();
     const payload = await verifyAccessToken(token, secret);
     c.set('authUser', payload);
     await next();

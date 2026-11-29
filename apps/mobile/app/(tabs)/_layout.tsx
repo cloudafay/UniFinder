@@ -3,11 +3,13 @@ import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONTS } from '../../src/design-system';
+import { useMatchStore } from '../../src/store/matchStore';
 import { useCampusTheme } from '../../src/store/themeStore';
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const { colors } = useCampusTheme();
+  const pendingCount = useMatchStore((s) => s.incomingRequests.length);
 
   return (
     <Tabs
@@ -42,7 +44,7 @@ export default function TabsLayout() {
         name="requests"
         options={{
           title: 'İstekler',
-          tabBarBadge: 2,
+          tabBarBadge: pendingCount > 0 ? pendingCount : undefined,
           tabBarBadgeStyle: { backgroundColor: colors.coral, color: colors.onAccent, fontSize: 10 },
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="sparkles-outline" size={size} color={typeof color === 'string' ? color : colors.textMuted} />

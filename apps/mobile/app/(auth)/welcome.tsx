@@ -77,6 +77,11 @@ export default function WelcomeScreen() {
           onPress={() => router.push('/(auth)/edu-verify')}
         />
         <CampusButton
+          title="Zaten Hesabım Var — Giriş Yap"
+          variant="secondary"
+          onPress={() => router.push('/(auth)/login')}
+        />
+        <CampusButton
           title="Kampüs Önizlemesini Aç (Tasarım Turu)"
           variant="outline"
           onPress={() => {

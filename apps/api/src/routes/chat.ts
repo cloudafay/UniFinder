@@ -1,9 +1,10 @@
 // 1-1 Sohbet & Durable Objects WebSocket Upgrade Rotaları
 import { Hono } from 'hono';
-import { and, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 import { SendChatMessageSchema } from '@unifinder/shared';
 import { matches, messages, notifications, profiles } from '../db/schema';
 import { dbMiddleware, requireAuth } from '../middleware/auth';
+import { sendPushToUser } from '../services/pushService';
 import type { AppEnv } from '../types';
 
 export const chatRoutes = new Hono<AppEnv>();
@@ -126,10 +127,54 @@ chatRoutes.post('/matches/:matchId/messages', async (c) => {
 
     if (notif) {
       c.executionCtx.waitUntil(c.env.USER_PRESENCE.getByName(recipientId).pushNotification(notif));
+      c.executionCtx.waitUntil(
+        sendPushToUser(db, {
+          userId: recipientId,
+          title: senderProfile?.fullName ?? 'Yeni Mesaj',
+          body: parsed.data.content.slice(0, 90),
+          data: { type: 'message', matchId },
+        }),
+      );
     }
   }
 
   return c.json({ message: saved }, 201);
+});
+
+chatRoutes.post('/matches/:matchId/read', async (c) => {
+  const { sub } = c.get('authUser');
+  const matchId = c.req.param('matchId');
+  const db = c.get('db');
+
+  const now = new Date();
+  await db
+    .update(messages)
+    .set({ readAt: now })
+    .where(and(eq(messages.matchId, matchId), ne(messages.senderId, sub), isNull(messages.readAt)));
+
+  const roomStub = c.env.CHAT_ROOMS.getByName(`match:${matchId}`);
+  c.executionCtx.waitUntil(
+    roomStub.broadcastServerEvent({
+      type: 'read',
+      userId: sub,
+      readAt: now.toISOString(),
+    }),
+  );
+
+  return c.json({ ok: true });
+});
+
+chatRoutes.delete('/matches/:matchId', async (c) => {
+  const { sub } = c.get('authUser');
+  const matchId = c.req.param('matchId');
+  const db = c.get('db');
+
+  await db
+    .update(matches)
+    .set({ isActive: false })
+    .where(and(eq(matches.id, matchId), or(eq(matches.user1Id, sub), eq(matches.user2Id, sub))));
+
+  return c.json({ unmatched: true });
 });
 
 chatRoutes.get('/ws/match/:matchId', async (c) => {

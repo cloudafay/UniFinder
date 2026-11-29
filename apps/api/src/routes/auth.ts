@@ -1,6 +1,7 @@
 // Auth Rotaları — Katı .edu.tr OTP Doğrulama + PBKDF2 + Refresh Token Rotasyonu
 import { Hono } from 'hono';
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import { z } from 'zod';
 import {
   LoginSchema,
   RefreshTokenSchema,
@@ -9,7 +10,7 @@ import {
   VerifyOtpSchema,
   validateTurkishEduEmail,
 } from '@unifinder/shared';
-import { emailOtps, entitlements, profiles, refreshTokens, userBadges, users } from '../db/schema';
+import { emailOtps, entitlements, likeRequests, notifications, profiles, refreshTokens, userBadges, users } from '../db/schema';
 import {
   generateNumericOtp,
   generateOpaqueToken,
@@ -19,7 +20,7 @@ import {
   timingSafeEqualHex,
   verifyPassword,
 } from '../lib/crypto';
-import { dbMiddleware } from '../middleware/auth';
+import { dbMiddleware, requireAuth } from '../middleware/auth';
 import { sendOtpEmail } from '../services/emailProvider';
 import type { AppEnv } from '../types';
 
@@ -296,5 +297,98 @@ authRoutes.post('/logout', async (c) => {
     const hash = await sha256Hex(parsed.data.refreshToken);
     await c.get('db').update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.tokenHash, hash));
   }
+  return c.json({ ok: true });
+});
+
+authRoutes.get('/me', requireAuth, async (c) => {
+  const { sub } = c.get('authUser');
+  const db = c.get('db');
+
+  const [user, profile, pendingIncoming, unreadNotifs] = await Promise.all([
+    db.query.users.findFirst({ where: eq(users.id, sub) }),
+    db.query.profiles.findFirst({ where: eq(profiles.userId, sub) }),
+    db.query.likeRequests.findMany({
+      where: and(eq(likeRequests.receiverId, sub), eq(likeRequests.status, 'pending')),
+    }),
+    db.query.notifications.findMany({
+      where: and(eq(notifications.userId, sub), isNull(notifications.readAt)),
+    }),
+  ]);
+
+  if (!user || !profile) {
+    return c.json({ error: 'Hesap bulunamadı.' }, 404);
+  }
+
+  return c.json({
+    user: {
+      id: user.id,
+      email: user.email,
+      universityDomain: user.universityDomain,
+      role: user.role,
+    },
+    profile,
+    counts: {
+      pendingRequests: pendingIncoming.length,
+      unreadNotifications: unreadNotifs.length,
+    },
+  });
+});
+
+const ResetPasswordSchema = z.object({
+  verificationToken: z.string().min(16),
+  newPassword: z.string().min(8, 'Yeni şifre en az 8 karakter olmalı.').max(128),
+});
+
+authRoutes.post('/reset-password', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = ResetPasswordSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: parsed.error.issues[0]?.message ?? 'Geçersiz şifre sıfırlama isteği.' }, 400);
+  }
+
+  const db = c.get('db');
+  const tokenHash = await sha256Hex(parsed.data.verificationToken);
+  const otpRow = await db.query.emailOtps.findFirst({
+    where: and(
+      eq(emailOtps.verificationTokenHash, tokenHash),
+      eq(emailOtps.purpose, 'reset_password'),
+      isNull(emailOtps.consumedAt),
+      gt(emailOtps.expiresAt, new Date()),
+    ),
+  });
+
+  if (!otpRow || !otpRow.verifiedAt) {
+    return c.json({ error: 'Şifre sıfırlama kodu geçersiz veya süresi dolmuş.' }, 400);
+  }
+
+  const passwordHash = await hashPassword(parsed.data.newPassword);
+  await db.update(users).set({ passwordHash, updatedAt: new Date() }).where(eq(users.email, otpRow.email));
+  await db.update(emailOtps).set({ consumedAt: new Date() }).where(eq(emailOtps.id, otpRow.id));
+
+  return c.json({ ok: true });
+});
+
+const ChangePasswordSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(8, 'Yeni şifre en az 8 karakter olmalı.').max(128),
+});
+
+authRoutes.post('/change-password', requireAuth, async (c) => {
+  const { sub } = c.get('authUser');
+  const body = await c.req.json().catch(() => null);
+  const parsed = ChangePasswordSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: parsed.error.issues[0]?.message ?? 'Geçersiz şifre.' }, 400);
+  }
+
+  const db = c.get('db');
+  const user = await db.query.users.findFirst({ where: eq(users.id, sub) });
+  if (!user) return c.json({ error: 'Kullanıcı bulunamadı.' }, 404);
+
+  const ok = await verifyPassword(parsed.data.currentPassword, user.passwordHash);
+  if (!ok) return c.json({ error: 'Mevcut şifreniz hatalı.' }, 400);
+
+  const passwordHash = await hashPassword(parsed.data.newPassword);
+  await db.update(users).set({ passwordHash, updatedAt: new Date() }).where(eq(users.id, sub));
   return c.json({ ok: true });
 });

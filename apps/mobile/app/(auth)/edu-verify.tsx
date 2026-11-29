@@ -49,12 +49,22 @@ export default function EduVerifyScreen() {
     setLoading(true);
     setFeedback(null);
     try {
-      await apiClient.post(
+      const res = await apiClient.post<{ verified: boolean; verificationToken: string }>(
         '/v1/auth/verify-otp',
         { email: check.normalizedEmail, code: otp, purpose: 'register' },
         false,
       );
-      setFeedback('Kampüs e-postan doğrulandı! Profil kurulumu Faz 1’de buraya bağlanacak.');
+      router.replace({
+        pathname: '/(auth)/onboarding',
+        params: {
+          email: check.normalizedEmail,
+          verificationToken: res.verificationToken,
+          universityName: check.university?.name ?? '',
+          universityShortName: check.university?.shortName ?? '',
+          universityDomain: check.university?.domain ?? '',
+          city: check.university?.city ?? 'Türkiye',
+        },
+      });
     } catch (err) {
       setFeedback(err instanceof ApiError ? err.message : 'Kod doğrulanamadı.');
     } finally {

@@ -1,90 +1,154 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { calculateCampusResonance, type ResonanceProfileInput } from '@unifinder/shared';
-import { FONTS, MusicAnthemBar, RADII, ResonanceBadge, SPACING } from '../../src/design-system';
+import { calculateCampusResonance } from '@unifinder/shared';
+import { CampusButton, FONTS, RADII, SPACING } from '../../src/design-system';
+import { IcebreakerModal, type IcebreakerContext } from '../../src/features/discover/IcebreakerModal';
+import { ResonanceCard } from '../../src/features/discover/ResonanceCard';
+import { SAMPLE_DISCOVER_CANDIDATES, type DiscoverCardCandidate } from '../../src/features/discover/sampleDeck';
+import { apiClient } from '../../src/lib/apiClient';
+import { useAudioPreview } from '../../src/lib/useAudioPreview';
+import { useFilterStore } from '../../src/store/filterStore';
+import { useProfileStore } from '../../src/store/profileStore';
 import { useCampusTheme } from '../../src/store/themeStore';
-
-const VIEWER_SAMPLE: ResonanceProfileInput = {
-  id: 'me',
-  universityDomain: 'itu.edu.tr',
-  universityShortName: 'İTÜ',
-  faculty: 'Bilgisayar ve Bilişim Fakültesi',
-  department: 'Bilgisayar Mühendisliği',
-  lat: 41.1055,
-  lng: 29.0252,
-  interests: ['Yazılım', 'Nitelikli Kahve', 'Canlı Konser', 'Fotoğrafçılık'],
-  vibeDna: {
-    studyStyle: 'cafe_ambient',
-    socialEnergy: 'small_crew',
-    campusIntents: ['coffee_chat', 'study_buddy'],
-    rhythmSchedule: 'evening_chiller',
-  },
-  musicProfile: {
-    anthem: { trackId: '1', title: 'Senden Daha Güzel', artistName: 'Duman', source: 'itunes' },
-    topArtists: [
-      { id: '1', name: 'Duman', genres: ['Türkçe Rock'] },
-      { id: '2', name: 'Arctic Monkeys', genres: ['Indie / Alternatif'] },
-      { id: '3', name: 'Madrigal', genres: ['Indie / Alternatif'] },
-    ],
-    favoriteGenres: ['Türkçe Rock', 'Indie / Alternatif'],
-  },
-  joinedEventIds: ['evt-coffee-1'],
-};
-
-const CANDIDATE_SAMPLE = {
-  profile: {
-    id: 'cand-1',
-    fullName: 'Selin Kaya',
-    age: 21,
-    classYear: '3. Sınıf',
-    universityDomain: 'itu.edu.tr',
-    universityShortName: 'İTÜ',
-    faculty: 'Mimarlık Fakültesi',
-    department: 'Endüstriyel Tasarım',
-    lat: 41.1062,
-    lng: 29.0241,
-    interests: ['Tasarım', 'Nitelikli Kahve', 'Fotoğrafçılık', 'Canlı Konser'],
-    vibeDna: {
-      studyStyle: 'cafe_ambient',
-      socialEnergy: 'small_crew',
-      campusIntents: ['coffee_chat', 'event_partner'],
-      rhythmSchedule: 'evening_chiller',
-    },
-    musicProfile: {
-      anthem: { trackId: '2', title: 'Seni Dert Etmeler', artistName: 'Madrigal', source: 'itunes' as const },
-      topArtists: [
-        { id: '1', name: 'Duman', genres: ['Türkçe Rock'] },
-        { id: '3', name: 'Madrigal', genres: ['Indie / Alternatif'] },
-        { id: '4', name: 'Mor ve Ötesi', genres: ['Türkçe Rock'] },
-      ],
-      favoriteGenres: ['Indie / Alternatif', 'Türkçe Rock'],
-    },
-    joinedEventIds: ['evt-coffee-1'],
-  },
-  prompt: {
-    question: 'İki ders arası 90 dakikam varsa beni şurada bulursun:',
-    answer: 'Taşkışla bahçesinde filtre kahve + kulaklıkta Madrigal eşliğinde eskiz çizerken.',
-  },
-};
 
 export default function DiscoverTab() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { colors } = useCampusTheme();
-  const [playing, setPlaying] = useState(false);
-  const [sentNote, setSentNote] = useState<string | null>(null);
+  const myProfile = useProfileStore((s) => s.profile);
+  const { filters, activeCount } = useFilterStore();
+  const audio = useAudioPreview();
 
-  const resonance = useMemo(
-    () => calculateCampusResonance(VIEWER_SAMPLE, CANDIDATE_SAMPLE.profile),
-    [],
-  );
+  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
+  const [lastPassed, setLastPassed] = useState<{ userId: string; name: string; expiresAt: number } | null>(null);
+  const [undoSeconds, setUndoSeconds] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+  const [icebreaker, setIcebreaker] = useState<IcebreakerContext | null>(null);
+  const [sendingLike, setSendingLike] = useState(false);
 
-  const handleSendSignal = (label: string) => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-    setSentNote(label);
+  // 5 saniyelik Geri Al geri sayımı
+  useEffect(() => {
+    if (!lastPassed) {
+      setUndoSeconds(0);
+      return;
+    }
+    const tick = () => {
+      const rem = Math.ceil((lastPassed.expiresAt - Date.now()) / 1000);
+      if (rem <= 0) {
+        setLastPassed(null);
+        setUndoSeconds(0);
+      } else {
+        setUndoSeconds(rem);
+      }
+    };
+    tick();
+    const id = setInterval(tick, 500);
+    return () => clearInterval(id);
+  }, [lastPassed]);
+
+  const deck = useMemo(() => {
+    const viewerInput = {
+      id: myProfile.userId,
+      universityDomain: myProfile.universityDomain,
+      universityShortName: myProfile.universityShortName,
+      faculty: myProfile.faculty,
+      department: myProfile.department,
+      lat: 41.1055,
+      lng: 29.0252,
+      interests: myProfile.interests,
+      vibeDna: myProfile.vibeDna,
+      musicProfile: myProfile.musicProfile,
+      promptIds: myProfile.prompts.map((p) => p.promptId),
+      joinedEventIds: ['evt-coffee-1'],
+    };
+
+    return SAMPLE_DISCOVER_CANDIDATES.filter((c) => !dismissedIds.includes(c.userId))
+      .map((candidate) => ({
+        candidate,
+        resonance: calculateCampusResonance(viewerInput, {
+          id: candidate.userId,
+          universityDomain: candidate.universityDomain,
+          universityShortName: candidate.universityShortName,
+          faculty: candidate.faculty,
+          department: candidate.department,
+          lat: candidate.lat,
+          lng: candidate.lng,
+          interests: candidate.interests,
+          vibeDna: candidate.vibeDna,
+          musicProfile: candidate.musicProfile,
+          promptIds: candidate.prompts.map((p) => p.promptId),
+          joinedEventIds: candidate.joinedEventIds,
+          joinedGroupIds: candidate.joinedGroupIds,
+        }),
+      }))
+      .filter(({ candidate, resonance }) => {
+        if (filters.sameUniversityOnly && candidate.universityDomain !== myProfile.universityDomain) return false;
+        if (filters.photoVerifiedOnly && !candidate.isPhotoVerified) return false;
+        if (filters.hasMusicOnly && !candidate.musicProfile.anthem) return false;
+        if (resonance.score < filters.minResonanceScore) return false;
+        if (candidate.age < filters.minAge || candidate.age > filters.maxAge) return false;
+        if (filters.department && !candidate.department.toLowerCase().includes(filters.department.toLowerCase())) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (a.candidate.activeBoost !== b.candidate.activeBoost) return a.candidate.activeBoost ? -1 : 1;
+        return b.resonance.score - a.resonance.score;
+      });
+  }, [dismissedIds, filters, myProfile]);
+
+  const current = deck[0];
+
+  const handlePass = (cand: DiscoverCardCandidate) => {
+    audio.stop();
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    setDismissedIds((prev) => [...prev, cand.userId]);
+    setLastPassed({ userId: cand.userId, name: cand.fullName, expiresAt: Date.now() + 5_000 });
+    apiClient.post('/v1/likes', { targetUserId: cand.userId, action: 'pass' }).catch(() => undefined);
   };
+
+  const handleUndo = () => {
+    if (!lastPassed) return;
+    Haptics.selectionAsync().catch(() => undefined);
+    setDismissedIds((prev) => prev.filter((id) => id !== lastPassed.userId));
+    setLastPassed(null);
+    apiClient.post('/v1/likes/undo').catch(() => undefined);
+  };
+
+  const handleSendLike = async (note?: string) => {
+    if (!icebreaker) return;
+    setSendingLike(true);
+    try {
+      await apiClient
+        .post('/v1/likes', {
+          targetUserId: icebreaker.targetUserId,
+          action: icebreaker.action,
+          targetSection: icebreaker.targetSection,
+          targetRefId: icebreaker.targetRefId,
+          icebreakerNote: note,
+        })
+        .catch(() => undefined);
+
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      setDismissedIds((prev) => [...prev, icebreaker.targetUserId]);
+      setToast(
+        `${icebreaker.targetName} kullanıcısına ${
+          icebreaker.action === 'super_signal' ? 'Süper Sinyal' : 'Eşleşme İsteği'
+        } gönderildi! Onayladığında sohbet açılacak.`,
+      );
+      setIcebreaker(null);
+      setTimeout(() => setToast(null), 4000);
+    } finally {
+      setSendingLike(false);
+    }
+  };
+
+  const filterBadge = activeCount();
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top + 8 }]}>
@@ -93,106 +157,102 @@ export default function DiscoverTab() {
           <Text style={[styles.kicker, { color: colors.coral }]}>KAMPÜS REZONANSI</Text>
           <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Keşfet</Text>
         </View>
-        <View style={[styles.campusChip, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Ionicons name="school" size={14} color={colors.resonance} />
-          <Text style={[styles.campusChipText, { color: colors.textPrimary }]}>İTÜ • Doğrulanmış</Text>
+        <View style={styles.headerRight}>
+          <Pressable
+            onPress={() => router.push('/notifications')}
+            style={[styles.iconBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            accessibilityLabel="Bildirimler"
+          >
+            <Ionicons name="notifications-outline" size={20} color={colors.textPrimary} />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/filters')}
+            style={[styles.filterBtn, { backgroundColor: colors.surface, borderColor: filterBadge > 0 ? colors.coral : colors.border }]}
+            accessibilityLabel="Filtreler"
+          >
+            <Ionicons name="options-outline" size={18} color={filterBadge > 0 ? colors.coral : colors.textPrimary} />
+            <Text style={[styles.filterText, { color: filterBadge > 0 ? colors.coral : colors.textPrimary }]}>
+              Filtre{filterBadge > 0 ? ` (${filterBadge})` : ''}
+            </Text>
+          </Pressable>
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={styles.cardTop}>
-            <ResonanceBadge score={resonance.score} tier={resonance.tier} />
-            <Text style={[styles.distanceText, { color: colors.textMuted }]}>
-              {resonance.distanceKm !== null ? `${resonance.distanceKm} km` : 'Aynı Kampüs'}
-            </Text>
-          </View>
-
-          <View style={styles.identity}>
-            <Text style={[styles.name, { color: colors.textPrimary }]}>
-              {CANDIDATE_SAMPLE.profile.fullName}, {CANDIDATE_SAMPLE.profile.age}
-            </Text>
-            <Text style={[styles.dept, { color: colors.textSecondary }]}>
-              {CANDIDATE_SAMPLE.profile.classYear} • {CANDIDATE_SAMPLE.profile.department} • {CANDIDATE_SAMPLE.profile.universityShortName}
-            </Text>
-          </View>
-
-          <View style={[styles.whyBox, { backgroundColor: colors.surfaceElevated }]}>
-            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>NEDEN UYUMLUSUNUZ?</Text>
-            {resonance.highlights.map((h) => (
-              <View key={h} style={styles.highlightRow}>
-                <Ionicons name="sparkles" size={14} color={colors.coral} />
-                <Text style={[styles.highlightText, { color: colors.textPrimary }]}>{h}</Text>
-              </View>
-            ))}
-          </View>
-
-          <MusicAnthemBar
-            title={CANDIDATE_SAMPLE.profile.musicProfile.anthem.title}
-            artistName={CANDIDATE_SAMPLE.profile.musicProfile.anthem.artistName}
-            isPlaying={playing}
-            onTogglePlay={() => setPlaying((p) => !p)}
-            onReactToSong={() => handleSendSignal('🎵 Şarkısına tepki + Eşleşme İsteği gönderildi!')}
-          />
-
-          <View style={[styles.promptCard, { backgroundColor: colors.background, borderColor: colors.border }]}>
-            <Text style={[styles.promptQ, { color: colors.textMuted }]}>{CANDIDATE_SAMPLE.prompt.question}</Text>
-            <Text style={[styles.promptA, { color: colors.textPrimary }]}>{CANDIDATE_SAMPLE.prompt.answer}</Text>
-            <Pressable
-              onPress={() => handleSendSignal('💬 Prompt cevabına buz kırıcı notla istek gönderildi!')}
-              style={[styles.promptReact, { backgroundColor: colors.coralSoft }]}
-            >
-              <Ionicons name="chatbubble-outline" size={14} color={colors.coral} />
-              <Text style={[styles.promptReactText, { color: colors.coral }]}>Bu cevaba tepki ver & istek gönder</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.breakdownRow}>
-            {[
-              { label: 'Müzik', val: resonance.breakdown.music },
-              { label: 'Ritim', val: resonance.breakdown.vibeDna },
-              { label: 'Kampüs', val: resonance.breakdown.campusAcademic },
-              { label: 'Topluluk', val: resonance.breakdown.community },
-            ].map((axis) => (
-              <View key={axis.label} style={[styles.axisPill, { backgroundColor: colors.surfaceElevated }]}>
-                <Text style={[styles.axisVal, { color: colors.textPrimary }]}>%{axis.val}</Text>
-                <Text style={[styles.axisLabel, { color: colors.textMuted }]}>{axis.label}</Text>
-              </View>
-            ))}
-          </View>
-
-          {sentNote && (
-            <View style={[styles.sentBanner, { backgroundColor: colors.resonanceSoft }]}>
-              <Text style={[styles.sentText, { color: colors.resonance }]}>{sentNote}</Text>
-            </View>
-          )}
-
-          <View style={styles.actionRow}>
-            <Pressable
-              onPress={() => handleSendSignal('Geçildi (5 sn içinde Geri Al aktif)')}
-              style={[styles.actionCircle, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
-              accessibilityLabel="Geç"
-            >
-              <Ionicons name="close" size={26} color={colors.textSecondary} />
-            </Pressable>
-            <Pressable
-              onPress={() => handleSendSignal('⚡ Süper Kampüs Sinyali gönderildi! Karşı taraf onayı bekleniyor.')}
-              style={[styles.actionCircle, { backgroundColor: colors.indigoSoft, borderColor: colors.indigo }]}
-              accessibilityLabel="Süper Sinyal"
-            >
-              <Ionicons name="flash" size={24} color={colors.indigo} />
-            </Pressable>
-            <Pressable
-              onPress={() => handleSendSignal('✨ Eşleşme isteği gönderildi! Selin onayladığında sohbet açılır.')}
-              style={[styles.actionMain, { backgroundColor: colors.coral }]}
-              accessibilityLabel="İstek Gönder"
-            >
-              <Ionicons name="paper-plane" size={18} color={colors.onAccent} />
-              <Text style={[styles.actionMainText, { color: colors.onAccent }]}>İstek Gönder</Text>
-            </Pressable>
-          </View>
+      {toast && (
+        <View style={[styles.toast, { backgroundColor: colors.resonanceSoft, borderColor: colors.resonance }]}>
+          <Text style={[styles.toastText, { color: colors.resonance }]}>{toast}</Text>
         </View>
-      </ScrollView>
+      )}
+
+      {lastPassed && undoSeconds > 0 && (
+        <View style={[styles.undoBar, { backgroundColor: colors.textPrimary }]}>
+          <Text style={[styles.undoText, { color: colors.background }]}>
+            {lastPassed.name} geçildi ({undoSeconds}s)
+          </Text>
+          <Pressable onPress={handleUndo} style={[styles.undoBtn, { backgroundColor: colors.coral }]}>
+            <Ionicons name="arrow-undo" size={14} color="#FFF" />
+            <Text style={styles.undoBtnText}>Geri Al</Text>
+          </Pressable>
+        </View>
+      )}
+
+      <View style={styles.deckWrap}>
+        {current ? (
+          <ResonanceCard
+            key={current.candidate.userId}
+            candidate={current.candidate}
+            resonance={current.resonance}
+            isTrackPlaying={
+              Boolean(current.candidate.musicProfile.anthem) &&
+              audio.activeTrackId === current.candidate.musicProfile.anthem?.trackId &&
+              audio.isPlaying
+            }
+            onToggleTrack={() => {
+              const anthem = current.candidate.musicProfile.anthem;
+              if (anthem) audio.toggleTrack(anthem.trackId, anthem.previewUrl);
+            }}
+            onSwipePass={() => handlePass(current.candidate)}
+            onSuperSignal={() =>
+              setIcebreaker({
+                targetUserId: current.candidate.userId,
+                targetName: current.candidate.fullName,
+                resonanceScore: current.resonance.score,
+                action: 'super_signal',
+                targetSection: 'profile',
+                contextLabel: `⚡ ${current.candidate.fullName} kullanıcısına öncelikli Süper Sinyal gönder`,
+              })
+            }
+            onOpenLikeModal={(section, label, refId) =>
+              setIcebreaker({
+                targetUserId: current.candidate.userId,
+                targetName: current.candidate.fullName,
+                resonanceScore: current.resonance.score,
+                action: 'like',
+                targetSection: section,
+                targetRefId: refId,
+                contextLabel: label,
+              })
+            }
+          />
+        ) : (
+          <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Ionicons name="compass-outline" size={38} color={colors.coral} />
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Şimdilik tüm kampüs profillerini gördün</Text>
+            <Text style={[styles.emptyDesc, { color: colors.textSecondary }]}>
+              Filtrelerini genişletebilir veya önizleme destesini yeniden yükleyebilirsin.
+            </Text>
+            <CampusButton title="Desteyi Yenile" onPress={() => setDismissedIds([])} />
+          </View>
+        )}
+      </View>
+
+      <IcebreakerModal
+        visible={Boolean(icebreaker)}
+        context={icebreaker}
+        sending={sendingLike}
+        onClose={() => setIcebreaker(null)}
+        onSend={handleSendLike}
+      />
     </View>
   );
 }
@@ -204,73 +264,31 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-end',
     paddingHorizontal: SPACING.lg,
-    paddingBottom: 12,
+    paddingBottom: 10,
   },
   kicker: { fontFamily: FONTS.extrabold, fontSize: 10.5, letterSpacing: 1 },
   headerTitle: { fontFamily: FONTS.extrabold, fontSize: 28, letterSpacing: -0.6 },
-  campusChip: {
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  iconBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  filterBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 13, borderRadius: RADII.pill, borderWidth: 1 },
+  filterText: { fontFamily: FONTS.bold, fontSize: 12.5 },
+  toast: { marginHorizontal: SPACING.lg, marginBottom: 8, padding: 11, borderRadius: RADII.md, borderWidth: 1 },
+  toastText: { fontFamily: FONTS.bold, fontSize: 12.5 },
+  undoBar: {
+    marginHorizontal: SPACING.lg,
+    marginBottom: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: RADII.md,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
+    justifyContent: 'space-between',
   },
-  campusChipText: { fontFamily: FONTS.semibold, fontSize: 12 },
-  scroll: { paddingHorizontal: SPACING.lg, paddingBottom: 32 },
-  card: {
-    borderRadius: RADII.xl,
-    borderWidth: 1,
-    padding: 18,
-    gap: 14,
-  },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  distanceText: { fontFamily: FONTS.semibold, fontSize: 12.5 },
-  identity: { gap: 4 },
-  name: { fontFamily: FONTS.extrabold, fontSize: 25, letterSpacing: -0.5 },
-  dept: { fontFamily: FONTS.medium, fontSize: 13.5 },
-  whyBox: { borderRadius: RADII.md, padding: 13, gap: 7 },
-  sectionLabel: { fontFamily: FONTS.extrabold, fontSize: 10, letterSpacing: 0.8 },
-  highlightRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  highlightText: { flex: 1, fontFamily: FONTS.semibold, fontSize: 13 },
-  promptCard: { borderRadius: RADII.md, borderWidth: 1, padding: 14, gap: 8 },
-  promptQ: { fontFamily: FONTS.semibold, fontSize: 12 },
-  promptA: { fontFamily: FONTS.bold, fontSize: 15, lineHeight: 22 },
-  promptReact: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: RADII.pill,
-    marginTop: 4,
-  },
-  promptReactText: { fontFamily: FONTS.bold, fontSize: 12 },
-  breakdownRow: { flexDirection: 'row', gap: 8 },
-  axisPill: { flex: 1, borderRadius: RADII.sm, paddingVertical: 10, alignItems: 'center', gap: 2 },
-  axisVal: { fontFamily: FONTS.extrabold, fontSize: 14, fontVariant: ['tabular-nums'] },
-  axisLabel: { fontFamily: FONTS.medium, fontSize: 11 },
-  sentBanner: { padding: 12, borderRadius: RADII.sm },
-  sentText: { fontFamily: FONTS.bold, fontSize: 12.5 },
-  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
-  actionCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionMain: {
-    flex: 1,
-    height: 52,
-    borderRadius: RADII.pill,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  actionMainText: { fontFamily: FONTS.bold, fontSize: 15 },
+  undoText: { fontFamily: FONTS.semibold, fontSize: 13 },
+  undoBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADII.pill },
+  undoBtnText: { color: '#FFF', fontFamily: FONTS.bold, fontSize: 12 },
+  deckWrap: { flex: 1, paddingHorizontal: SPACING.lg, paddingBottom: 12 },
+  emptyCard: { flex: 1, borderRadius: RADII.xl, borderWidth: 1, padding: 28, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  emptyTitle: { fontFamily: FONTS.extrabold, fontSize: 19, textAlign: 'center' },
+  emptyDesc: { fontFamily: FONTS.regular, fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: 8 },
 });

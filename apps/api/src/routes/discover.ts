@@ -20,6 +20,7 @@ import {
   userBadges,
 } from '../db/schema';
 import { dbMiddleware, requireAuth } from '../middleware/auth';
+import { sendPushToUser } from '../services/pushService';
 import type { AppEnv } from '../types';
 
 export const discoverRoutes = new Hono<AppEnv>();
@@ -301,6 +302,14 @@ discoverRoutes.post('/likes', async (c) => {
   if (notif) {
     const presenceStub = c.env.USER_PRESENCE.getByName(targetUserId);
     c.executionCtx.waitUntil(presenceStub.pushNotification(notif));
+    c.executionCtx.waitUntil(
+      sendPushToUser(db, {
+        userId: targetUserId,
+        title: notif.title,
+        body: notif.body,
+        data: { type: 'like_request', requestId: requestRow.id },
+      }),
+    );
   }
 
   return c.json({ request: requestRow, autoMatched: false }, 201);
@@ -421,6 +430,14 @@ discoverRoutes.post('/likes/respond', async (c) => {
 
   if (notif) {
     c.executionCtx.waitUntil(c.env.USER_PRESENCE.getByName(reqRow.senderId).pushNotification(notif));
+    c.executionCtx.waitUntil(
+      sendPushToUser(db, {
+        userId: reqRow.senderId,
+        title: notif.title,
+        body: notif.body,
+        data: { type: 'match', matchId: matchRow?.id },
+      }),
+    );
   }
 
   return c.json({ status: 'approved', match: matchRow ?? null });

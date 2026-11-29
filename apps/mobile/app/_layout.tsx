@@ -68,6 +68,15 @@ export default function RootLayout() {
             <Stack.Screen name="index" />
             <Stack.Screen name="(auth)" />
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="filters" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="notifications" options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="chat/[matchId]" options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="profile/edit" options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="profile/music" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="profile/prompts" options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="profile/preview" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="settings/index" options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="settings/blocked" options={{ animation: 'slide_from_right' }} />
           </Stack>
         </QueryClientProvider>
       </SafeAreaProvider>

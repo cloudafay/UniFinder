@@ -1,103 +1,108 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { FONTS, RADII, ResonanceBadge, SPACING } from '../../src/design-system';
+import * as Haptics from 'expo-haptics';
+import { CampusButton, FONTS, RADII, ResonanceBadge, SPACING } from '../../src/design-system';
+import { apiClient } from '../../src/lib/apiClient';
+import { useMatchStore, type ActiveMatchItem, type IncomingLikeItem } from '../../src/store/matchStore';
 import { useCampusTheme } from '../../src/store/themeStore';
-
-interface IncomingItem {
-  id: string;
-  name: string;
-  uni: string;
-  dept: string;
-  score: number;
-  target: string;
-  note: string;
-}
-
-const INITIAL_REQUESTS: IncomingItem[] = [
-  {
-    id: 'r1',
-    name: 'Mert Arslan, 22',
-    uni: 'İTÜ',
-    dept: 'Yazılım Mühendisliği',
-    score: 89,
-    target: '🎵 Kampüs Marşına tepki verdi',
-    note: 'Duman konserine geçen ay gittim, Taşkışla kahve molasına varım!',
-  },
-  {
-    id: 'r2',
-    name: 'Ece Demir, 20',
-    uni: 'BOÜN',
-    dept: 'Psikoloji',
-    score: 76,
-    target: '💬 Prompt cevabını beğendi',
-    note: 'Vize haftası kütüphane ekibine beni de ekle :)',
-  },
-];
 
 export default function RequestsTab() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { colors } = useCampusTheme();
-  const [items, setItems] = useState(INITIAL_REQUESTS);
-  const [banner, setBanner] = useState<string | null>(null);
+  const { incomingRequests, approveRequest, declineRequest } = useMatchStore();
+  const [matchedModal, setMatchedModal] = useState<ActiveMatchItem | null>(null);
 
-  const handleDecision = (item: IncomingItem, approved: boolean) => {
-    setItems((prev) => prev.filter((x) => x.id !== item.id));
-    setBanner(
-      approved
-        ? `🎉 ${item.name.split(',')[0]} ile eşleştin! Buz kırıcı notuyla sohbet açıldı.`
-        : `${item.name.split(',')[0]} isteği geçildi.`,
-    );
+  const handleApprove = (item: IncomingLikeItem) => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    apiClient.post('/v1/likes/respond', { requestId: item.id, decision: 'approve' }).catch(() => undefined);
+    const created = approveRequest(item.id);
+    if (created) {
+      setMatchedModal(created);
+    }
+  };
+
+  const handleDecline = (item: IncomingLikeItem) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    apiClient.post('/v1/likes/respond', { requestId: item.id, decision: 'decline' }).catch(() => undefined);
+    declineRequest(item.id);
   };
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
         <Text style={[styles.kicker, { color: colors.coral }]}>ONAYLI EŞLEŞME KUTUSU</Text>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>Gelen İstekler</Text>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>
+          Gelen İstekler ({incomingRequests.length})
+        </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.list}>
-        {banner && (
-          <View style={[styles.banner, { backgroundColor: colors.resonanceSoft }]}>
-            <Text style={[styles.bannerText, { color: colors.resonance }]}>{banner}</Text>
-          </View>
-        )}
-
-        {items.length === 0 ? (
+      <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+        {incomingRequests.length === 0 ? (
           <View style={[styles.empty, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Ionicons name="sparkles-outline" size={32} color={colors.coral} />
+            <Ionicons name="sparkles-outline" size={34} color={colors.coral} />
             <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Tüm istekleri inceledin</Text>
             <Text style={[styles.emptyDesc, { color: colors.textSecondary }]}>
-              Yeni öğrenciler sana sinyal gönderdiğinde uyum skorlarıyla burada görünecek.
+              Sana yeni kampüs sinyali geldiğinde uyum yüzdesi ve buz kırıcı notuyla burada listelenir.
             </Text>
           </View>
         ) : (
-          items.map((item) => (
-            <View key={item.id} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          incomingRequests.map((item) => (
+            <View
+              key={item.id}
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: item.action === 'super_signal' ? colors.indigo : colors.border,
+                },
+              ]}
+            >
               <View style={styles.cardTop}>
                 <ResonanceBadge
-                  score={item.score}
-                  tier={item.score >= 82 ? 'Efsane Rezonans' : 'Yüksek Uyum'}
+                  score={item.resonanceScore}
+                  tier={item.resonanceScore >= 82 ? 'Efsane Rezonans' : 'Yüksek Uyum'}
                 />
-                <Text style={[styles.uniTag, { color: colors.indigo }]}>{item.uni}</Text>
+                {item.action === 'super_signal' && (
+                  <View style={[styles.superTag, { backgroundColor: colors.indigoSoft }]}>
+                    <Ionicons name="flash" size={12} color={colors.indigo} />
+                    <Text style={[styles.superTagText, { color: colors.indigo }]}>Süper Sinyal</Text>
+                  </View>
+                )}
               </View>
-              <Text style={[styles.name, { color: colors.textPrimary }]}>{item.name}</Text>
-              <Text style={[styles.dept, { color: colors.textSecondary }]}>{item.dept}</Text>
+
+              <View style={styles.personRow}>
+                <Image source={{ uri: item.senderPhoto }} style={styles.avatar} contentFit="cover" />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.name, { color: colors.textPrimary }]}>
+                    {item.senderName}, {item.senderAge}
+                  </Text>
+                  <Text style={[styles.dept, { color: colors.textSecondary }]}>
+                    {item.department} • {item.universityShortName}
+                  </Text>
+                </View>
+              </View>
+
               <View style={[styles.noteBox, { backgroundColor: colors.surfaceElevated }]}>
-                <Text style={[styles.targetLabel, { color: colors.coral }]}>{item.target}</Text>
-                <Text style={[styles.noteText, { color: colors.textPrimary }]}>“{item.note}”</Text>
+                <Text style={[styles.targetLabel, { color: colors.coral }]}>{item.targetLabel}</Text>
+                {item.icebreakerNote && (
+                  <Text style={[styles.noteText, { color: colors.textPrimary }]}>“{item.icebreakerNote}”</Text>
+                )}
               </View>
+
               <View style={styles.btnRow}>
                 <Pressable
-                  onPress={() => handleDecision(item, false)}
+                  onPress={() => handleDecline(item)}
                   style={[styles.declineBtn, { borderColor: colors.border }]}
                 >
                   <Text style={[styles.declineText, { color: colors.textSecondary }]}>Geç</Text>
                 </Pressable>
                 <Pressable
-                  onPress={() => handleDecision(item, true)}
+                  onPress={() => handleApprove(item)}
                   style={[styles.approveBtn, { backgroundColor: colors.resonance }]}
                 >
                   <Ionicons name="checkmark" size={18} color={colors.onAccent} />
@@ -108,6 +113,39 @@ export default function RequestsTab() {
           ))
         )}
       </ScrollView>
+
+      {/* Eşleşme Kutlama Modalı */}
+      <Modal visible={Boolean(matchedModal)} transparent animationType="fade" onRequestClose={() => setMatchedModal(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.modalKicker, { color: colors.resonance }]}>🎉 KAMPÜS REZONANSI ONAYLANDI</Text>
+            {matchedModal?.otherUserPhoto && (
+              <Image source={{ uri: matchedModal.otherUserPhoto }} style={styles.modalAvatar} contentFit="cover" />
+            )}
+            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+              {matchedModal?.otherUserName} ile eşleştin!
+            </Text>
+            <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
+              %{matchedModal?.resonanceScore} kampüs uyumu • Buz kırıcı notu sohbette hazır.
+            </Text>
+            <CampusButton
+              title="Sohbete Başla"
+              style={{ width: '100%' }}
+              onPress={() => {
+                const matchId = matchedModal?.id;
+                setMatchedModal(null);
+                if (matchId) router.push(`/chat/${matchId}`);
+              }}
+            />
+            <CampusButton
+              title="İsteklere Devam Et"
+              variant="ghost"
+              style={{ width: '100%' }}
+              onPress={() => setMatchedModal(null)}
+            />
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -118,37 +156,29 @@ const styles = StyleSheet.create({
   kicker: { fontFamily: FONTS.extrabold, fontSize: 10.5, letterSpacing: 1 },
   title: { fontFamily: FONTS.extrabold, fontSize: 28, letterSpacing: -0.6 },
   list: { paddingHorizontal: SPACING.lg, gap: 14, paddingBottom: 32 },
-  banner: { padding: 13, borderRadius: RADII.md },
-  bannerText: { fontFamily: FONTS.bold, fontSize: 13 },
-  card: { borderRadius: RADII.lg, borderWidth: 1, padding: 16, gap: 8 },
+  card: { borderRadius: RADII.lg, borderWidth: 1.5, padding: 16, gap: 10 },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  uniTag: { fontFamily: FONTS.extrabold, fontSize: 12 },
-  name: { fontFamily: FONTS.extrabold, fontSize: 19, marginTop: 2 },
+  superTag: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: RADII.pill },
+  superTagText: { fontFamily: FONTS.bold, fontSize: 11.5 },
+  personRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 54, height: 54, borderRadius: 18 },
+  name: { fontFamily: FONTS.extrabold, fontSize: 18 },
   dept: { fontFamily: FONTS.medium, fontSize: 13 },
-  noteBox: { borderRadius: RADII.md, padding: 12, gap: 4, marginTop: 4 },
+  noteBox: { borderRadius: RADII.md, padding: 12, gap: 4 },
   targetLabel: { fontFamily: FONTS.bold, fontSize: 11.5 },
   noteText: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 20 },
-  btnRow: { flexDirection: 'row', gap: 10, marginTop: 6 },
-  declineBtn: {
-    flex: 1,
-    height: 46,
-    borderRadius: RADII.pill,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  btnRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  declineBtn: { flex: 1, height: 46, borderRadius: RADII.pill, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   declineText: { fontFamily: FONTS.bold, fontSize: 14 },
-  approveBtn: {
-    flex: 2,
-    height: 46,
-    borderRadius: RADII.pill,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
+  approveBtn: { flex: 2, height: 46, borderRadius: RADII.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   approveText: { fontFamily: FONTS.bold, fontSize: 14 },
   empty: { padding: 28, borderRadius: RADII.lg, borderWidth: 1, alignItems: 'center', gap: 8 },
   emptyTitle: { fontFamily: FONTS.bold, fontSize: 16 },
   emptyDesc: { fontFamily: FONTS.regular, fontSize: 13.5, textAlign: 'center', lineHeight: 20 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(12,13,18,0.72)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  modalCard: { width: '100%', borderRadius: RADII.xl, borderWidth: 1, padding: 24, alignItems: 'center', gap: 12 },
+  modalKicker: { fontFamily: FONTS.extrabold, fontSize: 11, letterSpacing: 1 },
+  modalAvatar: { width: 92, height: 92, borderRadius: 32, marginVertical: 4 },
+  modalTitle: { fontFamily: FONTS.extrabold, fontSize: 22, textAlign: 'center' },
+  modalSub: { fontFamily: FONTS.regular, fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: 6 },
 });
