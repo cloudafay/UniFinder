@@ -65,10 +65,15 @@ export default function NotificationsScreen() {
     router.replace(n.targetRoute as '/(tabs)/requests');
   };
 
+  const safeBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/discover');
+  };
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
+        <Pressable onPress={safeBack} style={styles.backBtn} accessibilityLabel="Geri">
           <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
         </Pressable>
         <Text style={[styles.title, { color: colors.textPrimary }]}>Bildirimler</Text>

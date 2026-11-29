@@ -21,18 +21,25 @@ export default function ViewStoryScreen() {
   const [sentEmoji, setSentEmoji] = useState<string | null>(null);
 
   const slide = group?.slides[slideIdx];
+  const activeGroupId = group?.userId;
+  const activeSlideId = slide?.id;
+
+  const safeBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/campus');
+  };
 
   useEffect(() => {
-    if (group && slide) {
-      markStoryViewed(group.userId, slide.id);
-      apiClient.post(`/v1/stories/${slide.id}/view`).catch(() => undefined);
+    if (activeGroupId && activeSlideId) {
+      markStoryViewed(activeGroupId, activeSlideId);
+      apiClient.post(`/v1/stories/${activeSlideId}/view`).catch(() => undefined);
     }
-  }, [group, markStoryViewed, slide]);
+  }, [activeGroupId, activeSlideId, markStoryViewed]);
 
   if (!group || !slide) {
     return (
       <View style={styles.root}>
-        <Pressable onPress={() => router.back()} style={styles.fallbackClose}>
+        <Pressable onPress={safeBack} style={styles.fallbackClose}>
           <Text style={styles.fallbackText}>Hikaye bulunamadı — Geri dön</Text>
         </Pressable>
       </View>
@@ -42,7 +49,7 @@ export default function ViewStoryScreen() {
   const handleStep = (dir: 'prev' | 'next') => {
     if (dir === 'next') {
       if (slideIdx + 1 < group.slides.length) setSlideIdx(slideIdx + 1);
-      else router.back();
+      else safeBack();
     } else if (slideIdx > 0) {
       setSlideIdx(slideIdx - 1);
     }
@@ -86,7 +93,7 @@ export default function ViewStoryScreen() {
               {group.universityShortName} • 👁️ {slide.viewCount} görüntüleme
             </Text>
           </View>
-          <Pressable onPress={() => router.back()} style={styles.closeBtn} accessibilityLabel="Kapat">
+          <Pressable onPress={safeBack} style={styles.closeBtn} accessibilityLabel="Kapat">
             <Ionicons name="close" size={26} color="#FFF" />
           </Pressable>
         </View>

@@ -32,6 +32,12 @@ export interface MyCampusProfile {
   isPhotoVerified: boolean;
 }
 
+export const XP_PER_LEVEL = 150;
+
+export function computeCampusLevel(xpPoints: number): number {
+  return Math.floor(Math.max(0, xpPoints) / XP_PER_LEVEL) + 1;
+}
+
 const DEFAULT_PREVIEW_PROFILE: MyCampusProfile = {
   userId: 'preview-student',
   email: 'ogrenci@itu.edu.tr',
@@ -82,8 +88,8 @@ const DEFAULT_PREVIEW_PROFILE: MyCampusProfile = {
     },
   ],
   badges: ['verified_edu', 'music_soul'],
-  xpPoints: 240,
-  level: 3,
+  xpPoints: 340,
+  level: computeCampusLevel(340),
   streakDays: 4,
   isPhotoVerified: false,
 };

@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { calculateCampusResonance } from '@unifinder/shared';
-import { CampusButton, FONTS, RADII, SPACING } from '../../src/design-system';
+import { CampusButton, FONTS, RADII, ResonanceBadge, SPACING } from '../../src/design-system';
 import { IcebreakerModal, type IcebreakerContext } from '../../src/features/discover/IcebreakerModal';
 import { ResonanceCard } from '../../src/features/discover/ResonanceCard';
 import { SAMPLE_DISCOVER_CANDIDATES, type DiscoverCardCandidate } from '../../src/features/discover/sampleDeck';
@@ -22,6 +24,7 @@ export default function DiscoverTab() {
   const myProfile = useProfileStore((s) => s.profile);
   const { filters, activeCount } = useFilterStore();
   const audio = useAudioPreview();
+  const dragProgress = useSharedValue(0);
 
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [lastPassed, setLastPassed] = useState<{ userId: string; name: string; expiresAt: number } | null>(null);
@@ -103,6 +106,17 @@ export default function DiscoverTab() {
   }, [dismissedIds, filters, myProfile]);
 
   const current = deck[0];
+  const nextCard = deck[1];
+
+  const nextCardAnimatedStyle = useAnimatedStyle(() => {
+    const scale = interpolate(dragProgress.value, [0, 1], [0.95, 1], Extrapolation.CLAMP);
+    const translateY = interpolate(dragProgress.value, [0, 1], [10, 0], Extrapolation.CLAMP);
+    const opacity = interpolate(dragProgress.value, [0, 1], [0.65, 1], Extrapolation.CLAMP);
+    return {
+      opacity,
+      transform: [{ scale }, { translateY }],
+    };
+  });
 
   const handlePass = (cand: DiscoverCardCandidate) => {
     audio.stop();
@@ -124,6 +138,7 @@ export default function DiscoverTab() {
     if (!icebreaker) return;
     setSendingLike(true);
     try {
+      audio.stop();
       await apiClient
         .post('/v1/likes', {
           targetUserId: icebreaker.targetUserId,
@@ -198,42 +213,85 @@ export default function DiscoverTab() {
 
       <View style={styles.deckWrap}>
         {current ? (
-          <ResonanceCard
-            key={current.candidate.userId}
-            candidate={current.candidate}
-            resonance={current.resonance}
-            isTrackPlaying={
-              Boolean(current.candidate.musicProfile.anthem) &&
-              audio.activeTrackId === current.candidate.musicProfile.anthem?.trackId &&
-              audio.isPlaying
-            }
-            onToggleTrack={() => {
-              const anthem = current.candidate.musicProfile.anthem;
-              if (anthem) audio.toggleTrack(anthem.trackId, anthem.previewUrl);
-            }}
-            onSwipePass={() => handlePass(current.candidate)}
-            onSuperSignal={() =>
-              setIcebreaker({
-                targetUserId: current.candidate.userId,
-                targetName: current.candidate.fullName,
-                resonanceScore: current.resonance.score,
-                action: 'super_signal',
-                targetSection: 'profile',
-                contextLabel: `⚡ ${current.candidate.fullName} kullanıcısına öncelikli Süper Sinyal gönder`,
-              })
-            }
-            onOpenLikeModal={(section, label, refId) =>
-              setIcebreaker({
-                targetUserId: current.candidate.userId,
-                targetName: current.candidate.fullName,
-                resonanceScore: current.resonance.score,
-                action: 'like',
-                targetSection: section,
-                targetRefId: refId,
-                contextLabel: label,
-              })
-            }
-          />
+          <View style={styles.stackStage}>
+            {/* Arkadaki Sıradaki Kart (Kaydırma sırasında yumuşakça büyür) */}
+            {nextCard && (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.peekCard,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                  nextCardAnimatedStyle,
+                ]}
+              >
+                {nextCard.candidate.photos[0] && (
+                  <Image
+                    source={{ uri: nextCard.candidate.photos[0] }}
+                    style={styles.peekPhoto}
+                    contentFit="cover"
+                    contentPosition="top"
+                  />
+                )}
+                <View style={styles.peekMeta}>
+                  <ResonanceBadge score={nextCard.resonance.score} tier={nextCard.resonance.tier} />
+                  <Text style={[styles.peekName, { color: colors.textPrimary }]}>
+                    {nextCard.candidate.fullName}, {nextCard.candidate.age}
+                  </Text>
+                  <Text style={[styles.peekSub, { color: colors.textSecondary }]}>
+                    {nextCard.candidate.department} • {nextCard.candidate.universityShortName}
+                  </Text>
+                </View>
+              </Animated.View>
+            )}
+
+            <ResonanceCard
+              key={current.candidate.userId}
+              candidate={current.candidate}
+              resonance={current.resonance}
+              dragProgress={dragProgress}
+              isTrackPlaying={
+                Boolean(current.candidate.musicProfile.anthem) &&
+                audio.activeTrackId === current.candidate.musicProfile.anthem?.trackId &&
+                audio.isPlaying
+              }
+              isTrackLoading={
+                Boolean(current.candidate.musicProfile.anthem) &&
+                audio.loadingTrackId === current.candidate.musicProfile.anthem?.trackId
+              }
+              onToggleTrack={() => {
+                const anthem = current.candidate.musicProfile.anthem;
+                if (anthem) {
+                  audio.toggleTrack(
+                    anthem.trackId,
+                    anthem.previewUrl,
+                    `${anthem.title} ${anthem.artistName}`,
+                  );
+                }
+              }}
+              onSwipePass={() => handlePass(current.candidate)}
+              onSuperSignal={() =>
+                setIcebreaker({
+                  targetUserId: current.candidate.userId,
+                  targetName: current.candidate.fullName,
+                  resonanceScore: current.resonance.score,
+                  action: 'super_signal',
+                  targetSection: 'profile',
+                  contextLabel: `⚡ ${current.candidate.fullName} kullanıcısına öncelikli Süper Sinyal gönder`,
+                })
+              }
+              onOpenLikeModal={(section, label, refId) =>
+                setIcebreaker({
+                  targetUserId: current.candidate.userId,
+                  targetName: current.candidate.fullName,
+                  resonanceScore: current.resonance.score,
+                  action: 'like',
+                  targetSection: section,
+                  targetRefId: refId,
+                  contextLabel: label,
+                })
+              }
+            />
+          </View>
         ) : (
           <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Ionicons name="compass-outline" size={38} color={colors.coral} />
@@ -264,7 +322,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-end',
     paddingHorizontal: SPACING.lg,
-    paddingBottom: 10,
+    paddingBottom: 12,
+    zIndex: 2,
   },
   kicker: { fontFamily: FONTS.extrabold, fontSize: 10.5, letterSpacing: 1 },
   headerTitle: { fontFamily: FONTS.extrabold, fontSize: 28, letterSpacing: -0.6 },
@@ -287,7 +346,22 @@ const styles = StyleSheet.create({
   undoText: { fontFamily: FONTS.semibold, fontSize: 13 },
   undoBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADII.pill },
   undoBtnText: { color: '#FFF', fontFamily: FONTS.bold, fontSize: 12 },
-  deckWrap: { flex: 1, paddingHorizontal: SPACING.lg, paddingBottom: 12 },
+  deckWrap: { flex: 1, minHeight: 0, paddingHorizontal: SPACING.lg, paddingBottom: 12, overflow: 'hidden' },
+  stackStage: { flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' },
+  peekCard: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: RADII.xl,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  peekPhoto: { width: '100%', height: 340 },
+  peekMeta: { padding: 16, gap: 6 },
+  peekName: { fontFamily: FONTS.extrabold, fontSize: 22 },
+  peekSub: { fontFamily: FONTS.medium, fontSize: 13 },
   emptyCard: { flex: 1, borderRadius: RADII.xl, borderWidth: 1, padding: 28, alignItems: 'center', justifyContent: 'center', gap: 12 },
   emptyTitle: { fontFamily: FONTS.extrabold, fontSize: 19, textAlign: 'center' },
   emptyDesc: { fontFamily: FONTS.regular, fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: 8 },

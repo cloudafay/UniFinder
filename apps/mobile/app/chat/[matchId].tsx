@@ -40,7 +40,18 @@ export default function ChatDetailScreen() {
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherOnline, setOtherOnline] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuStep, setMenuStep] = useState<'main' | 'report' | 'confirm_block' | 'confirm_unmatch'>('main');
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  const safeBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/chat');
+  };
+
+  const closeMenu = () => {
+    setMenuOpen(false);
+    setMenuStep('main');
+  };
 
   const socketRef = useRef<RoomSocketClient | null>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -131,23 +142,26 @@ export default function ChatDetailScreen() {
     }
   };
 
-  const handleSafetyAction = async (kind: 'block' | 'report' | 'unmatch') => {
-    setMenuOpen(false);
+  const handleSafetyAction = async (
+    kind: 'block' | 'report' | 'unmatch',
+    reason: 'spam' | 'harassment' | 'fake_profile' | 'inappropriate_content' = 'inappropriate_content',
+  ) => {
+    closeMenu();
     if (!match) return;
 
     if (kind === 'block') {
       await apiClient.post(`/v1/safety/block/${match.otherUserId}`).catch(() => undefined);
       removeMatch(match.id);
-      router.back();
+      safeBack();
     } else if (kind === 'unmatch') {
       await apiClient.delete(`/v1/matches/${match.id}`).catch(() => undefined);
       removeMatch(match.id);
-      router.back();
+      safeBack();
     } else {
       await apiClient
-        .post('/v1/safety/report', { reportedUserId: match.otherUserId, reason: 'inappropriate_content' })
+        .post('/v1/safety/report', { reportedUserId: match.otherUserId, reason })
         .catch(() => undefined);
-      setStatusNotice('Şikayet güvenle iletildi. Moderasyon ekibi inceleyecek.');
+      setStatusNotice('Şikayet seçilen gerekçeyle güvenle iletildi. Moderasyon ekibi inceleyecek.');
       setTimeout(() => setStatusNotice(null), 3500);
     }
   };
@@ -159,7 +173,7 @@ export default function ChatDetailScreen() {
     >
       {/* Üst Bar */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <Pressable onPress={() => router.back()} style={styles.iconBtn}>
+        <Pressable onPress={safeBack} style={styles.iconBtn} accessibilityLabel="Geri">
           <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
         </Pressable>
         {match?.otherUserPhoto && (
@@ -277,23 +291,79 @@ export default function ChatDetailScreen() {
       </View>
 
       {/* Güvenlik & Moderasyon Menüsü */}
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setMenuOpen(false)}>
-          <View style={[styles.menuSheet, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.menuTitle, { color: colors.textMuted }]}>GÜVENLİK SEÇENEKLERİ</Text>
-            <Pressable onPress={() => handleSafetyAction('unmatch')} style={styles.menuItem}>
-              <Ionicons name="heart-dislike-outline" size={20} color={colors.textPrimary} />
-              <Text style={[styles.menuText, { color: colors.textPrimary }]}>Eşleşmeyi Kaldır</Text>
-            </Pressable>
-            <Pressable onPress={() => handleSafetyAction('report')} style={styles.menuItem}>
-              <Ionicons name="flag-outline" size={20} color={colors.warning} />
-              <Text style={[styles.menuText, { color: colors.warning }]}>Kullanıcıyı Şikayet Et</Text>
-            </Pressable>
-            <Pressable onPress={() => handleSafetyAction('block')} style={styles.menuItem}>
-              <Ionicons name="ban-outline" size={20} color={colors.danger} />
-              <Text style={[styles.menuText, { color: colors.danger }]}>Kullanıcıyı Engelle</Text>
-            </Pressable>
-          </View>
+      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={closeMenu}>
+        <Pressable style={styles.modalBackdrop} onPress={closeMenu}>
+          <Pressable
+            onPress={() => undefined}
+            style={[styles.menuSheet, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            {menuStep === 'main' && (
+              <>
+                <Text style={[styles.menuTitle, { color: colors.textMuted }]}>GÜVENLİK SEÇENEKLERİ</Text>
+                <Pressable onPress={() => setMenuStep('confirm_unmatch')} style={styles.menuItem}>
+                  <Ionicons name="heart-dislike-outline" size={20} color={colors.textPrimary} />
+                  <Text style={[styles.menuText, { color: colors.textPrimary }]}>Eşleşmeyi Kaldır</Text>
+                </Pressable>
+                <Pressable onPress={() => setMenuStep('report')} style={styles.menuItem}>
+                  <Ionicons name="flag-outline" size={20} color={colors.warning} />
+                  <Text style={[styles.menuText, { color: colors.warning }]}>Kullanıcıyı Şikayet Et</Text>
+                </Pressable>
+                <Pressable onPress={() => setMenuStep('confirm_block')} style={styles.menuItem}>
+                  <Ionicons name="ban-outline" size={20} color={colors.danger} />
+                  <Text style={[styles.menuText, { color: colors.danger }]}>Kullanıcıyı Engelle</Text>
+                </Pressable>
+              </>
+            )}
+
+            {menuStep === 'report' && (
+              <>
+                <Text style={[styles.menuTitle, { color: colors.textMuted }]}>ŞİKAYET GEREKÇESİ SEÇ</Text>
+                {[
+                  { id: 'harassment' as const, label: 'Taciz veya Uygunsuz Dil' },
+                  { id: 'fake_profile' as const, label: 'Sahte Öğrenci Profili' },
+                  { id: 'spam' as const, label: 'Spam / Reklam' },
+                  { id: 'inappropriate_content' as const, label: 'Uygunsuz İçerik' },
+                ].map((opt) => (
+                  <Pressable
+                    key={opt.id}
+                    onPress={() => handleSafetyAction('report', opt.id)}
+                    style={styles.menuItem}
+                  >
+                    <Ionicons name="flag-outline" size={18} color={colors.warning} />
+                    <Text style={[styles.menuText, { color: colors.textPrimary }]}>{opt.label}</Text>
+                  </Pressable>
+                ))}
+                <Pressable onPress={() => setMenuStep('main')} style={styles.menuItem}>
+                  <Ionicons name="arrow-back" size={18} color={colors.textMuted} />
+                  <Text style={[styles.menuText, { color: colors.textMuted }]}>Geri Dön</Text>
+                </Pressable>
+              </>
+            )}
+
+            {(menuStep === 'confirm_block' || menuStep === 'confirm_unmatch') && (
+              <>
+                <Text style={[styles.menuTitle, { color: colors.danger }]}>
+                  {menuStep === 'confirm_block' ? 'KULLANICIYI ENGELLE' : 'EŞLEŞMEYİ KALDIR'}
+                </Text>
+                <Text style={[styles.menuSub, { color: colors.textSecondary }]}>
+                  {menuStep === 'confirm_block'
+                    ? `${match?.otherUserName ?? 'Bu kullanıcı'} seni bir daha göremeyecek ve mesaj atamayacak.`
+                    : `${match?.otherUserName ?? 'Bu kullanıcı'} ile sohbetiniz ve eşleşmeniz sonlandırılacak.`}
+                </Text>
+                <Pressable
+                  onPress={() => handleSafetyAction(menuStep === 'confirm_block' ? 'block' : 'unmatch')}
+                  style={styles.menuItem}
+                >
+                  <Ionicons name="checkmark-circle-outline" size={20} color={colors.danger} />
+                  <Text style={[styles.menuText, { color: colors.danger }]}>Evet, Onayla</Text>
+                </Pressable>
+                <Pressable onPress={() => setMenuStep('main')} style={styles.menuItem}>
+                  <Ionicons name="close-circle-outline" size={20} color={colors.textMuted} />
+                  <Text style={[styles.menuText, { color: colors.textMuted }]}>Vazgeç</Text>
+                </Pressable>
+              </>
+            )}
+          </Pressable>
         </Pressable>
       </Modal>
     </KeyboardAvoidingView>
@@ -350,6 +420,7 @@ const styles = StyleSheet.create({
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(12,13,18,0.6)', justifyContent: 'flex-end', padding: 16 },
   menuSheet: { borderRadius: RADII.xl, borderWidth: 1, padding: 18, gap: 6 },
   menuTitle: { fontFamily: FONTS.extrabold, fontSize: 10.5, letterSpacing: 1, marginBottom: 6 },
+  menuSub: { fontFamily: FONTS.regular, fontSize: 13.5, lineHeight: 19, marginBottom: 6 },
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13 },
   menuText: { fontFamily: FONTS.bold, fontSize: 15 },
 });

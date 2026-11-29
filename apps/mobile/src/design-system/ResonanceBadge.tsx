@@ -9,18 +9,39 @@ interface ResonanceBadgeProps {
   score: number;
   tier: ResonanceTier;
   compact?: boolean;
+  surface?: 'default' | 'overlay';
 }
 
-export const ResonanceBadge: React.FC<ResonanceBadgeProps> = ({ score, tier, compact = false }) => {
+export const ResonanceBadge: React.FC<ResonanceBadgeProps> = ({
+  score,
+  tier,
+  compact = false,
+  surface = 'default',
+}) => {
   const { colors } = useCampusTheme();
   const isHigh = score >= 68;
-  const accent = isHigh ? colors.resonance : colors.coral;
-  const softBg = isHigh ? colors.resonanceSoft : colors.coralSoft;
+  const isOverlay = surface === 'overlay';
+
+  const accent = isOverlay
+    ? isHigh
+      ? '#4ADE80'
+      : '#FF7D5C'
+    : isHigh
+      ? colors.resonance
+      : colors.coral;
+
+  const pillBg = isOverlay
+    ? 'rgba(12, 13, 18, 0.86)'
+    : isHigh
+      ? colors.resonanceSoft
+      : colors.coralSoft;
+
+  const tierColor = isOverlay ? '#FFFFFF' : colors.textPrimary;
 
   return (
-    <View style={[styles.pill, { backgroundColor: softBg, borderColor: accent }]}>
+    <View style={[styles.pill, { backgroundColor: pillBg, borderColor: accent }]}>
       <Text style={[styles.score, { color: accent }]}>%{score}</Text>
-      {!compact && <Text style={[styles.tier, { color: colors.textPrimary }]}>{tier}</Text>}
+      {!compact && <Text style={[styles.tier, { color: tierColor }]}>{tier}</Text>}
     </View>
   );
 };

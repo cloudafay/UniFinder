@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { BADGE_CATALOG } from '@unifinder/shared';
 import { FONTS, RADII, SPACING } from '../src/design-system';
 import { useCampusStore } from '../src/store/campusStore';
-import { useProfileStore } from '../src/store/profileStore';
+import { computeCampusLevel, useProfileStore, XP_PER_LEVEL } from '../src/store/profileStore';
 import { useCampusTheme } from '../src/store/themeStore';
 
 export default function GamificationScreen() {
@@ -17,21 +17,27 @@ export default function GamificationScreen() {
   const { profile, setProfile } = useProfileStore();
   const { tasks, progressTask } = useCampusStore();
 
-  const xpInLevel = profile.xpPoints % 150;
-  const levelPct = Math.round((xpInLevel / 150) * 100);
+  const currentLevel = computeCampusLevel(profile.xpPoints);
+  const xpInLevel = profile.xpPoints % XP_PER_LEVEL;
+  const levelPct = Math.round((xpInLevel / XP_PER_LEVEL) * 100);
+
+  const safeBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/profile');
+  };
 
   const handleTestAdvance = (taskType: string) => {
     const gained = progressTask(taskType);
     if (gained > 0) {
       const nextXp = profile.xpPoints + gained;
-      setProfile({ xpPoints: nextXp, level: Math.floor(nextXp / 150) + 1 });
+      setProfile({ xpPoints: nextXp, level: computeCampusLevel(nextXp) });
     }
   };
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
+        <Pressable onPress={safeBack} style={styles.backBtn} accessibilityLabel="Geri">
           <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
         </Pressable>
         <Text style={[styles.title, { color: colors.textPrimary }]}>Görevler & Rozetler</Text>
@@ -44,7 +50,7 @@ export default function GamificationScreen() {
           <View style={styles.levelTop}>
             <View>
               <Text style={[styles.kicker, { color: colors.coral }]}>KAMPÜS SEVİYEN</Text>
-              <Text style={[styles.levelBig, { color: colors.textPrimary }]}>Seviye {profile.level}</Text>
+              <Text style={[styles.levelBig, { color: colors.textPrimary }]}>Seviye {currentLevel}</Text>
             </View>
             <View style={[styles.streakPill, { backgroundColor: colors.coralSoft }]}>
               <Text style={[styles.streakText, { color: colors.coral }]}>🔥 {profile.streakDays} gün seri</Text>
@@ -54,7 +60,7 @@ export default function GamificationScreen() {
             <View style={[styles.barFill, { backgroundColor: colors.resonance, width: `${levelPct}%` }]} />
           </View>
           <Text style={[styles.xpNote, { color: colors.textSecondary }]}>
-            {profile.xpPoints} toplam XP • Sonraki seviyeye {150 - xpInLevel} XP kaldı
+            {profile.xpPoints} toplam XP • Sonraki seviyeye {XP_PER_LEVEL - xpInLevel} XP kaldı
           </Text>
         </View>
 

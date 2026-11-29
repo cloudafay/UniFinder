@@ -21,7 +21,13 @@ import { dbMiddleware, requireAuth } from '../middleware/auth';
 import type { AppEnv } from '../types';
 
 export const socialRoutes = new Hono<AppEnv>();
-socialRoutes.use('*', dbMiddleware, requireAuth);
+socialRoutes.use('/gamification/*', requireAuth, dbMiddleware);
+socialRoutes.use('/verification/*', requireAuth, dbMiddleware);
+socialRoutes.use('/boost/*', requireAuth, dbMiddleware);
+socialRoutes.use('/follows/*', requireAuth, dbMiddleware);
+socialRoutes.use('/profile-views', requireAuth, dbMiddleware);
+socialRoutes.use('/account', requireAuth, dbMiddleware);
+socialRoutes.use('/account/*', requireAuth, dbMiddleware);
 
 const DAILY_TASK_TEMPLATES = [
   { taskType: 'discover_review', target: 5, xpReward: 30 },

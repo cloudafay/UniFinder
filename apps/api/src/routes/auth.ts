@@ -20,12 +20,25 @@ import {
   timingSafeEqualHex,
   verifyPassword,
 } from '../lib/crypto';
+import { createDb } from '../db/client';
 import { dbMiddleware, requireAuth } from '../middleware/auth';
 import { sendOtpEmail } from '../services/emailProvider';
 import type { AppEnv } from '../types';
 
 export const authRoutes = new Hono<AppEnv>();
-authRoutes.use('*', dbMiddleware);
+
+function ensureDb(c: {
+  env: AppEnv['Bindings'];
+  get: (k: 'db') => AppEnv['Variables']['db'];
+  set: (k: 'db', v: AppEnv['Variables']['db']) => void;
+}) {
+  const existing = c.get('db');
+  if (existing) return existing;
+  if (!c.env.DATABASE_URL) return null;
+  const db = createDb(c.env.DATABASE_URL);
+  c.set('db', db);
+  return db;
+}
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -65,7 +78,8 @@ authRoutes.post('/request-otp', async (c) => {
     return c.json({ error: validation.error ?? 'Yalnızca .edu.tr kabul edilir.' }, 400);
   }
 
-  const db = c.get('db');
+  const db = ensureDb(c);
+  if (!db) return c.json({ error: 'DATABASE_URL yapılandırılmamış.' }, 503);
   const existing = await db.query.users.findFirst({ where: eq(users.email, validation.normalizedEmail) });
   if (purpose === 'register' && existing) {
     return c.json({ error: 'Bu .edu.tr e-postası zaten kayıtlı. Giriş yapabilirsin.' }, 409);
@@ -108,7 +122,8 @@ authRoutes.post('/verify-otp', async (c) => {
   }
 
   const { email, code, purpose } = parsed.data;
-  const db = c.get('db');
+  const db = ensureDb(c);
+  if (!db) return c.json({ error: 'DATABASE_URL yapılandırılmamış.' }, 503);
   const latestOtp = await db.query.emailOtps.findFirst({
     where: and(
       eq(emailOtps.email, email),
@@ -150,7 +165,8 @@ authRoutes.post('/register', async (c) => {
     return c.json({ error: parsed.error.issues[0]?.message ?? 'Eksik veya hatalı kayıt bilgisi.' }, 400);
   }
 
-  const db = c.get('db');
+  const db = ensureDb(c);
+  if (!db) return c.json({ error: 'DATABASE_URL yapılandırılmamış.' }, 503);
   const tokenHash = await sha256Hex(parsed.data.verificationToken);
   const otpRow = await db.query.emailOtps.findFirst({
     where: and(
@@ -239,7 +255,8 @@ authRoutes.post('/login', async (c) => {
     return c.json({ error: parsed.error.issues[0]?.message ?? 'Geçersiz giriş bilgileri.' }, 400);
   }
 
-  const db = c.get('db');
+  const db = ensureDb(c);
+  if (!db) return c.json({ error: 'DATABASE_URL yapılandırılmamış.' }, 503);
   const user = await db.query.users.findFirst({ where: eq(users.email, parsed.data.email) });
   if (!user || user.status !== 'active') {
     return c.json({ error: 'E-posta veya şifre hatalı.' }, 401);
@@ -264,7 +281,8 @@ authRoutes.post('/refresh', async (c) => {
     return c.json({ error: 'Geçersiz yenileme belirteci.' }, 400);
   }
 
-  const db = c.get('db');
+  const db = ensureDb(c);
+  if (!db) return c.json({ error: 'DATABASE_URL yapılandırılmamış.' }, 503);
   const hash = await sha256Hex(parsed.data.refreshToken);
   const existing = await db.query.refreshTokens.findFirst({
     where: and(
@@ -294,13 +312,16 @@ authRoutes.post('/logout', async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = RefreshTokenSchema.safeParse(body);
   if (parsed.success) {
-    const hash = await sha256Hex(parsed.data.refreshToken);
-    await c.get('db').update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.tokenHash, hash));
+    const db = ensureDb(c);
+    if (db) {
+      const hash = await sha256Hex(parsed.data.refreshToken);
+      await db.update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.tokenHash, hash));
+    }
   }
   return c.json({ ok: true });
 });
 
-authRoutes.get('/me', requireAuth, async (c) => {
+authRoutes.get('/me', requireAuth, dbMiddleware, async (c) => {
   const { sub } = c.get('authUser');
   const db = c.get('db');
 
@@ -346,7 +367,8 @@ authRoutes.post('/reset-password', async (c) => {
     return c.json({ error: parsed.error.issues[0]?.message ?? 'Geçersiz şifre sıfırlama isteği.' }, 400);
   }
 
-  const db = c.get('db');
+  const db = ensureDb(c);
+  if (!db) return c.json({ error: 'DATABASE_URL yapılandırılmamış.' }, 503);
   const tokenHash = await sha256Hex(parsed.data.verificationToken);
   const otpRow = await db.query.emailOtps.findFirst({
     where: and(
@@ -373,7 +395,7 @@ const ChangePasswordSchema = z.object({
   newPassword: z.string().min(8, 'Yeni şifre en az 8 karakter olmalı.').max(128),
 });
 
-authRoutes.post('/change-password', requireAuth, async (c) => {
+authRoutes.post('/change-password', requireAuth, dbMiddleware, async (c) => {
   const { sub } = c.get('authUser');
   const body = await c.req.json().catch(() => null);
   const parsed = ChangePasswordSchema.safeParse(body);

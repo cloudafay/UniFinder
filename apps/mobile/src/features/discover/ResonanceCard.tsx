@@ -12,6 +12,7 @@ import Animated, {
   useSharedValue,
   withSpring,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { CAMPUS_PROMPTS, type ResonanceResult } from '@unifinder/shared';
 import { FONTS, MusicAnthemBar, RADII, ResonanceBadge } from '../../design-system';
@@ -25,6 +26,8 @@ interface ResonanceCardProps {
   candidate: DiscoverCardCandidate;
   resonance: ResonanceResult;
   isTrackPlaying: boolean;
+  isTrackLoading?: boolean;
+  dragProgress?: SharedValue<number>;
   onToggleTrack: () => void;
   onSwipePass: () => void;
   onOpenLikeModal: (section: 'profile' | 'photo' | 'prompt' | 'anthem', label: string, refId?: string) => void;
@@ -35,6 +38,8 @@ export const ResonanceCard: React.FC<ResonanceCardProps> = ({
   candidate,
   resonance,
   isTrackPlaying,
+  isTrackLoading = false,
+  dragProgress,
   onToggleTrack,
   onSwipePass,
   onOpenLikeModal,
@@ -46,25 +51,42 @@ export const ResonanceCard: React.FC<ResonanceCardProps> = ({
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
 
+  const triggerPassAnimation = () => {
+    if (dragProgress) {
+      dragProgress.value = withTiming(1, { duration: 220 });
+    }
+    translateX.value = withTiming(-SCREEN_WIDTH * 1.25, { duration: 220 }, () => {
+      if (dragProgress) dragProgress.value = 0;
+      runOnJS(onSwipePass)();
+    });
+  };
+
   const panGesture = Gesture.Pan()
-    .activeOffsetX([-18, 18])
-    .failOffsetY([-20, 20])
+    .activeOffsetX([-14, 14])
+    .failOffsetY([-22, 22])
     .onUpdate((e) => {
       translateX.value = e.translationX;
-      translateY.value = e.translationY * 0.2;
+      translateY.value = e.translationY * 0.18;
+      if (dragProgress) {
+        dragProgress.value = Math.min(1, Math.abs(e.translationX) / SWIPE_THRESHOLD);
+      }
     })
     .onEnd((e) => {
       if (e.translationX < -SWIPE_THRESHOLD) {
+        if (dragProgress) dragProgress.value = withTiming(1, { duration: 220 });
         translateX.value = withTiming(-SCREEN_WIDTH * 1.25, { duration: 220 }, () => {
+          if (dragProgress) dragProgress.value = 0;
           runOnJS(onSwipePass)();
         });
       } else if (e.translationX > SWIPE_THRESHOLD) {
         translateX.value = withSpring(0);
         translateY.value = withSpring(0);
+        if (dragProgress) dragProgress.value = withSpring(0);
         runOnJS(onOpenLikeModal)('profile', `${candidate.fullName} profiline eşleşme isteği gönder`);
       } else {
         translateX.value = withSpring(0, { damping: 16 });
         translateY.value = withSpring(0, { damping: 16 });
+        if (dragProgress) dragProgress.value = withSpring(0, { damping: 16 });
       }
     });
 
@@ -114,7 +136,12 @@ export const ResonanceCard: React.FC<ResonanceCardProps> = ({
           {/* Fotoğraf Galerisi */}
           <View style={styles.photoBox}>
             {activePhoto ? (
-              <Image source={{ uri: activePhoto }} style={styles.photo} contentFit="cover" />
+              <Image
+                source={{ uri: activePhoto }}
+                style={styles.photo}
+                contentFit="cover"
+                contentPosition="top"
+              />
             ) : (
               <View style={[styles.photo, { backgroundColor: colors.surfaceElevated }]} />
             )}
@@ -136,21 +163,21 @@ export const ResonanceCard: React.FC<ResonanceCardProps> = ({
 
             {/* Sol / Sağ foto geçiş alanları */}
             <View style={styles.photoTapOverlay}>
-              <Pressable style={styles.tapHalf} onPress={() => handlePhotoTap('prev')} />
-              <Pressable style={styles.tapHalf} onPress={() => handlePhotoTap('next')} />
+              <Pressable style={styles.tapHalf} onPress={() => handlePhotoTap('prev')} accessibilityLabel="Önceki fotoğraf" />
+              <Pressable style={styles.tapHalf} onPress={() => handlePhotoTap('next')} accessibilityLabel="Sonraki fotoğraf" />
             </View>
 
             {/* Reanimated Kaydırma Damgaları */}
-            <Animated.View style={[styles.stamp, styles.stampLeft, { borderColor: colors.resonance }, likeStampStyle]}>
-              <Text style={[styles.stampText, { color: colors.resonance }]}>İSTEK GÖNDER</Text>
+            <Animated.View style={[styles.stamp, styles.stampLeft, { borderColor: '#4ADE80' }, likeStampStyle]}>
+              <Text style={[styles.stampText, { color: '#4ADE80' }]}>İSTEK GÖNDER</Text>
             </Animated.View>
             <Animated.View style={[styles.stamp, styles.stampRight, { borderColor: colors.coral }, passStampStyle]}>
               <Text style={[styles.stampText, { color: colors.coral }]}>GEÇ</Text>
             </Animated.View>
 
-            {/* Üst Rozetler */}
+            {/* Üst Rozetler — Fotoğraf üzerinde yüksek kontrastlı koyu buzlu yüzey */}
             <View style={styles.photoTopBadges}>
-              <ResonanceBadge score={resonance.score} tier={resonance.tier} />
+              <ResonanceBadge score={resonance.score} tier={resonance.tier} surface="overlay" />
               {candidate.activeBoost && (
                 <View style={[styles.boostBadge, { backgroundColor: colors.indigo }]}>
                   <Ionicons name="flash" size={12} color="#FFF" />
@@ -197,6 +224,7 @@ export const ResonanceCard: React.FC<ResonanceCardProps> = ({
                 title={candidate.musicProfile.anthem.title}
                 artistName={candidate.musicProfile.anthem.artistName}
                 isPlaying={isTrackPlaying}
+                isLoading={isTrackLoading}
                 onTogglePlay={onToggleTrack}
                 onReactToSong={() =>
                   onOpenLikeModal(
@@ -244,7 +272,7 @@ export const ResonanceCard: React.FC<ResonanceCardProps> = ({
             {/* Aksiyon Butonları */}
             <View style={styles.actionRow}>
               <Pressable
-                onPress={onSwipePass}
+                onPress={triggerPassAnimation}
                 style={[styles.circleBtn, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}
                 accessibilityLabel="Geç"
               >
@@ -274,8 +302,8 @@ export const ResonanceCard: React.FC<ResonanceCardProps> = ({
 };
 
 const styles = StyleSheet.create({
-  card: { flex: 1, borderRadius: RADII.xl, borderWidth: 1, overflow: 'hidden' },
-  scrollBody: { paddingBottom: 18 },
+  card: { flex: 1, minHeight: 0, borderRadius: RADII.xl, borderWidth: 1, overflow: 'hidden' },
+  scrollBody: { paddingBottom: 20 },
   photoBox: { width: '100%', height: 340, position: 'relative' },
   photo: { width: '100%', height: '100%' },
   barsRow: { position: 'absolute', top: 10, left: 12, right: 12, flexDirection: 'row', gap: 5 },
@@ -285,7 +313,7 @@ const styles = StyleSheet.create({
   photoTopBadges: { position: 'absolute', bottom: 12, left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   boostBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: RADII.pill },
   boostText: { color: '#FFF', fontFamily: FONTS.bold, fontSize: 11 },
-  stamp: { position: 'absolute', top: 38, borderWidth: 3, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: 'rgba(12,13,18,0.65)' },
+  stamp: { position: 'absolute', top: 38, borderWidth: 3, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: 'rgba(12,13,18,0.78)' },
   stampLeft: { left: 18 },
   stampRight: { right: 18 },
   stampText: { fontFamily: FONTS.extrabold, fontSize: 15, letterSpacing: 1 },

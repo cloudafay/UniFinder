@@ -22,9 +22,10 @@ async function rawRequest<T>(path: string, init: RequestInit = {}, auth = true):
 
   if (auth) {
     const { accessToken } = await tokenStorage.getTokens();
-    if (accessToken) {
-      headers.Authorization = `Bearer ${accessToken}`;
+    if (!accessToken) {
+      throw new ApiError(401, 'Demo önizleme modunda canlı oturum bulunmuyor.');
     }
+    headers.Authorization = `Bearer ${accessToken}`;
   }
 
   const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });

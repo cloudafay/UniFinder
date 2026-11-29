@@ -9,7 +9,7 @@ const UploadSigSchema = z.object({
 });
 
 export const mediaRoutes = new Hono<AppEnv>();
-mediaRoutes.use('*', dbMiddleware, requireAuth);
+mediaRoutes.use('*', requireAuth, dbMiddleware);
 
 mediaRoutes.post('/upload-signature', async (c) => {
   const { sub } = c.get('authUser');

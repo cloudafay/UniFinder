@@ -7,7 +7,7 @@ import { dbMiddleware, requireAuth } from '../middleware/auth';
 import type { AppEnv } from '../types';
 
 export const safetyRoutes = new Hono<AppEnv>();
-safetyRoutes.use('*', dbMiddleware, requireAuth);
+safetyRoutes.use('*', requireAuth, dbMiddleware);
 
 safetyRoutes.get('/blocked', async (c) => {
   const { sub } = c.get('authUser');

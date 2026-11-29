@@ -79,7 +79,7 @@ export default function LoginScreen() {
         <Text style={[styles.kicker, { color: colors.coral }]}>KAMPÜS GİRİŞİ</Text>
         <Text style={[styles.title, { color: colors.textPrimary }]}>Tekrar hoş geldin</Text>
         <Text style={[styles.desc, { color: colors.textSecondary }]}>
-          Doğrulanmış `.edu.tr` hesabınla giriş yap ve kampüs frekansına kaldığın yerden devam et.
+          Doğrulanmış .edu.tr hesabınla giriş yap ve kampüs frekansına kaldığın yerden devam et.
         </Text>
 
         <View style={styles.form}>

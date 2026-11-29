@@ -1,9 +1,8 @@
-// Güvenli, Açık/Koyu Tema Uyumlu, Yeniden Yüklemesiz Kampüs Haritası (WebView + Leaflet, XSS Korumalı)
+// Güvenli, Açık/Koyu Tema Uyumlu, Yeniden Yüklemesiz Kampüs Haritası (Native WebView + Web Iframe Leaflet, XSS Korumalı)
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
-import { Ionicons } from '@expo/vector-icons';
-import { FONTS, RADII } from '../design-system';
+import { RADII } from '../design-system';
 import { useCampusTheme } from '../store/themeStore';
 
 interface CampusMapProps {
@@ -25,11 +24,14 @@ export const CampusMap: React.FC<CampusMapProps> = ({
 }) => {
   const { isDark, colors } = useCampusTheme();
   const webViewRef = useRef<WebView<WebViewProps> | null>(null);
+  const iframeRef = useRef<{ contentWindow?: { postMessage?: (msg: unknown, origin: string) => void } } | null>(null);
 
   const initialHtml = useMemo(() => {
-    const tileUrl = isDark
-      ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+    const tileUrl =
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+    const darkTileFilter = isDark
+      ? '.leaflet-tile-pane{filter:invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%);}'
+      : '';
 
     const safePayload = JSON.stringify({
       lat,
@@ -49,7 +51,8 @@ export const CampusMap: React.FC<CampusMapProps> = ({
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     html,body,#map{margin:0;padding:0;width:100%;height:100%;background:${colors.surface};}
-    .leaflet-control-attribution{display:none;}
+    .leaflet-control-attribution{font-size:9px;opacity:0.7;}
+    ${darkTileFilter}
     .pin{width:20px;height:20px;border-radius:50%;background:${colors.coral};border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.35);}
   </style>
 </head>
@@ -63,7 +66,7 @@ export const CampusMap: React.FC<CampusMapProps> = ({
       touchZoom: cfg.interactive,
       scrollWheelZoom: cfg.interactive
     }).setView([cfg.lat, cfg.lng], 15);
-    L.tileLayer(cfg.tileUrl, { maxZoom: 19 }).addTo(map);
+    L.tileLayer(cfg.tileUrl, { maxZoom: 19, attribution: '&copy; Esri &amp; Contributors' }).addTo(map);
     const icon = L.divIcon({ className: 'pin', iconSize: [20, 20], iconAnchor: [10, 10] });
     let marker = L.marker([cfg.lat, cfg.lng], { icon }).addTo(map);
     if (cfg.title) {
@@ -80,14 +83,24 @@ export const CampusMap: React.FC<CampusMapProps> = ({
       }
       map.panTo([nextLat, nextLng]);
     };
+    window.addEventListener('message', function(ev) {
+      if (ev && ev.data && ev.data.type === 'campus_set_pin') {
+        window.setCampusPin(ev.data.lat, ev.data.lng, ev.data.title);
+      }
+    });
     if (cfg.interactive) {
       map.on('click', function(e) {
         marker.setLatLng([e.latlng.lat, e.latlng.lng]);
-        window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
-          type: 'select',
+        const payload = {
+          type: 'campus_map_select',
           lat: Number(e.latlng.lat.toFixed(6)),
           lng: Number(e.latlng.lng.toFixed(6))
-        }));
+        };
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(JSON.stringify(payload));
+        } else if (window.parent && window.parent !== window) {
+          window.parent.postMessage(payload, '*');
+        }
       });
     }
   </script>
@@ -98,15 +111,38 @@ export const CampusMap: React.FC<CampusMapProps> = ({
 
   // Koordinat değiştiğinde tüm haritayı yeniden yüklemek yerine yalnızca pini günceller
   useEffect(() => {
-    if (Platform.OS === 'web') return;
+    if (Platform.OS === 'web') {
+      iframeRef.current?.contentWindow?.postMessage?.(
+        { type: 'campus_set_pin', lat: Number(lat), lng: Number(lng), title: markerTitle },
+        '*',
+      );
+      return;
+    }
     const script = `window.setCampusPin && window.setCampusPin(${Number(lat)}, ${Number(lng)}, ${JSON.stringify(markerTitle)}); true;`;
     webViewRef.current?.injectJavaScript(script);
   }, [lat, lng, markerTitle]);
 
+  // Web iframe'den gelen konum seçim mesajlarını dinle
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !onSelectLocation) return;
+    const onMsg = (ev: MessageEvent) => {
+      const data = ev.data as { type?: string; lat?: number; lng?: number } | null;
+      if (data?.type === 'campus_map_select' && typeof data.lat === 'number' && typeof data.lng === 'number') {
+        onSelectLocation({ lat: data.lat, lng: data.lng });
+      }
+    };
+    globalThis.addEventListener?.('message', onMsg as EventListener);
+    return () => globalThis.removeEventListener?.('message', onMsg as EventListener);
+  }, [onSelectLocation]);
+
   const handleMessage = (event: WebViewMessageEvent) => {
     try {
       const data = JSON.parse(event.nativeEvent.data) as { type?: string; lat?: number; lng?: number };
-      if (data.type === 'select' && typeof data.lat === 'number' && typeof data.lng === 'number') {
+      if (
+        (data.type === 'campus_map_select' || data.type === 'select') &&
+        typeof data.lat === 'number' &&
+        typeof data.lng === 'number'
+      ) {
         onSelectLocation?.({ lat: data.lat, lng: data.lng });
       }
     } catch {
@@ -116,12 +152,14 @@ export const CampusMap: React.FC<CampusMapProps> = ({
 
   if (Platform.OS === 'web') {
     return (
-      <View style={[styles.webFallback, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }, style]}>
-        <Ionicons name="map-outline" size={26} color={colors.coral} />
-        <Text style={[styles.webTitle, { color: colors.textPrimary }]}>{markerTitle}</Text>
-        <Text style={[styles.webCoords, { color: colors.textMuted }]}>
-          {lat.toFixed(4)}, {lng.toFixed(4)} • Mobilde interaktif Leaflet harita açılır
-        </Text>
+      <View style={[styles.container, { borderColor: colors.border, backgroundColor: colors.surface }, style]}>
+        {React.createElement('iframe', {
+          ref: iframeRef,
+          srcDoc: initialHtml,
+          title: markerTitle,
+          sandbox: 'allow-scripts',
+          style: { width: '100%', height: '100%', border: 'none', display: 'block' },
+        })}
       </View>
     );
   }
@@ -144,15 +182,4 @@ export const CampusMap: React.FC<CampusMapProps> = ({
 const styles = StyleSheet.create({
   container: { height: 210, borderRadius: RADII.lg, overflow: 'hidden', borderWidth: 1 },
   webview: { flex: 1, backgroundColor: 'transparent' },
-  webFallback: {
-    height: 150,
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    padding: 16,
-  },
-  webTitle: { fontFamily: FONTS.bold, fontSize: 14.5 },
-  webCoords: { fontFamily: FONTS.medium, fontSize: 12, textAlign: 'center' },
 });

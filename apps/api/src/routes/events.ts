@@ -7,7 +7,7 @@ import { dbMiddleware, requireAuth } from '../middleware/auth';
 import type { AppEnv } from '../types';
 
 export const eventRoutes = new Hono<AppEnv>();
-eventRoutes.use('*', dbMiddleware, requireAuth);
+eventRoutes.use('*', requireAuth, dbMiddleware);
 
 eventRoutes.get('/', async (c) => {
   const { sub, uni } = c.get('authUser');

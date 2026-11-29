@@ -1,10 +1,13 @@
-// Gerçek 30 sn Şarkı Önizleme Oynatıcısı (Expo SDK 58 expo-audio + Web uyumlu)
-import { useCallback, useEffect, useState } from 'react';
+// Gerçek 30 sn Şarkı Önizleme Oynatıcısı (Expo SDK 58 expo-audio + otomatik iTunes URL çözümleme)
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { searchCampusTracks } from './musicApi';
 
 export function useAudioPreview() {
   const [activeUrl, setActiveUrl] = useState<string | null>(null);
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
+  const [loadingTrackId, setLoadingTrackId] = useState<string | null>(null);
+  const resolvedCacheRef = useRef<Record<string, string>>({});
 
   const player = useAudioPlayer(activeUrl);
   const status = useAudioPlayerStatus(player);
@@ -14,7 +17,7 @@ export function useAudioPreview() {
       try {
         player.play();
       } catch {
-        // Oynatma izni veya ağ hatası sessizce yakalanır
+        // Tarayıcı otomatik oynatma veya ağ hatası sessizce yakalanır
       }
     }
   }, [activeUrl, player]);
@@ -27,10 +30,8 @@ export function useAudioPreview() {
   }, [status.didJustFinish]);
 
   const toggleTrack = useCallback(
-    (trackId: string, previewUrl?: string | null) => {
-      if (!previewUrl) return;
-
-      if (activeTrackId === trackId) {
+    async (trackId: string, previewUrl?: string | null, fallbackQuery?: string) => {
+      if (activeTrackId === trackId && activeUrl) {
         if (status.playing) {
           player.pause();
         } else {
@@ -39,10 +40,28 @@ export function useAudioPreview() {
         return;
       }
 
+      let resolvedUrl = previewUrl || resolvedCacheRef.current[trackId] || null;
+
+      if (!resolvedUrl && fallbackQuery) {
+        setLoadingTrackId(trackId);
+        try {
+          const matches = await searchCampusTracks(fallbackQuery);
+          const withPreview = matches.find((t) => Boolean(t.previewUrl));
+          if (withPreview?.previewUrl) {
+            resolvedUrl = withPreview.previewUrl;
+            resolvedCacheRef.current[trackId] = resolvedUrl;
+          }
+        } finally {
+          setLoadingTrackId((curr) => (curr === trackId ? null : curr));
+        }
+      }
+
+      if (!resolvedUrl) return;
+
       setActiveTrackId(trackId);
-      setActiveUrl(previewUrl);
+      setActiveUrl(resolvedUrl);
     },
-    [activeTrackId, player, status.playing],
+    [activeTrackId, activeUrl, player, status.playing],
   );
 
   const stop = useCallback(() => {
@@ -53,10 +72,12 @@ export function useAudioPreview() {
     }
     setActiveTrackId(null);
     setActiveUrl(null);
+    setLoadingTrackId(null);
   }, [player]);
 
   return {
     activeTrackId,
+    loadingTrackId,
     isPlaying: status.playing,
     currentTime: status.currentTime,
     duration: status.duration,

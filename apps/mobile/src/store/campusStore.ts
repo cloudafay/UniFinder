@@ -372,18 +372,24 @@ export const useCampusStore = create<CampusStoreState>((set, get) => ({
     }),
 
   markStoryViewed: (userId, slideId) =>
-    set((s) => ({
-      storyGroups: s.storyGroups.map((g) =>
-        g.userId === userId
-          ? {
-              ...g,
-              slides: g.slides.map((sl) =>
-                sl.id === slideId ? { ...sl, viewed: true, viewCount: sl.viewed ? sl.viewCount : sl.viewCount + 1 } : sl,
-              ),
-            }
-          : g,
-      ),
-    })),
+    set((s) => {
+      const targetGroup = s.storyGroups.find((g) => g.userId === userId);
+      const targetSlide = targetGroup?.slides.find((sl) => sl.id === slideId);
+      if (!targetSlide || targetSlide.viewed) return s;
+
+      return {
+        storyGroups: s.storyGroups.map((g) =>
+          g.userId === userId
+            ? {
+                ...g,
+                slides: g.slides.map((sl) =>
+                  sl.id === slideId ? { ...sl, viewed: true, viewCount: sl.viewCount + 1 } : sl,
+                ),
+              }
+            : g,
+        ),
+      };
+    }),
 
   reactToStory: (userId, slideId, emoji) =>
     set((s) => ({

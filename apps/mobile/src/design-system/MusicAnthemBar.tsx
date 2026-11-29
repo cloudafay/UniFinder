@@ -1,6 +1,6 @@
 // İmza UI Bileşeni: 30 sn Kampüs Marşı (Dokun-Dinle Mini Çubuk)
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FONTS, RADII } from './tokens';
 import { useCampusTheme } from '../store/themeStore';
@@ -9,6 +9,7 @@ interface MusicAnthemBarProps {
   title: string;
   artistName: string;
   isPlaying?: boolean;
+  isLoading?: boolean;
   onTogglePlay?: () => void;
   onReactToSong?: () => void;
 }
@@ -17,23 +18,49 @@ export const MusicAnthemBar: React.FC<MusicAnthemBarProps> = ({
   title,
   artistName,
   isPlaying = false,
+  isLoading = false,
   onTogglePlay,
   onReactToSong,
 }) => {
   const { colors } = useCampusTheme();
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.surfaceElevated,
+          borderColor: isPlaying ? colors.resonance : colors.border,
+        },
+      ]}
+    >
       <Pressable
         onPress={onTogglePlay}
+        disabled={isLoading}
         accessibilityRole="button"
-        accessibilityLabel={`${title} önizlemesini çal`}
+        accessibilityLabel={
+          isLoading
+            ? `${title} önizlemesi yükleniyor`
+            : isPlaying
+              ? `${title} önizlemesini duraklat`
+              : `${title} önizlemesini çal`
+        }
         style={[styles.playBtn, { backgroundColor: colors.resonance }]}
       >
-        <Ionicons name={isPlaying ? 'pause' : 'play'} size={16} color={colors.onAccent} />
+        {isLoading ? (
+          <ActivityIndicator size="small" color={colors.onAccent} />
+        ) : (
+          <Ionicons name={isPlaying ? 'pause' : 'play'} size={16} color={colors.onAccent} />
+        )}
       </Pressable>
       <View style={styles.meta}>
-        <Text style={[styles.kicker, { color: colors.resonance }]}>KAMPÜS MARŞI • 30 SN ÖNİZLEME</Text>
+        <Text style={[styles.kicker, { color: colors.resonance }]}>
+          {isLoading
+            ? 'ÖNİZLEME YÜKLENİYOR...'
+            : isPlaying
+              ? '♪ ÇALIYOR • 30 SN ÖNİZLEME'
+              : 'KAMPÜS MARŞI • 30 SN ÖNİZLEME'}
+        </Text>
         <Text numberOfLines={1} style={[styles.title, { color: colors.textPrimary }]}>
           {title} — {artistName}
         </Text>

@@ -7,7 +7,7 @@ import { dbMiddleware, requireAuth } from '../middleware/auth';
 import type { AppEnv } from '../types';
 
 export const storyRoutes = new Hono<AppEnv>();
-storyRoutes.use('*', dbMiddleware, requireAuth);
+storyRoutes.use('*', requireAuth, dbMiddleware);
 
 storyRoutes.get('/', async (c) => {
   const { sub } = c.get('authUser');

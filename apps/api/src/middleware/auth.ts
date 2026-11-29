@@ -4,11 +4,13 @@ import { verifyAccessToken } from '../lib/crypto';
 import type { AppEnv } from '../types';
 
 export const dbMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const url = c.env.DATABASE_URL;
-  if (!url) {
-    return c.json({ error: 'DATABASE_URL yapılandırılmamış.' }, 503);
+  if (!c.get('db')) {
+    const url = c.env.DATABASE_URL;
+    if (!url) {
+      return c.json({ error: 'DATABASE_URL yapılandırılmamış.' }, 503);
+    }
+    c.set('db', createDb(url));
   }
-  c.set('db', createDb(url));
   await next();
 };
 

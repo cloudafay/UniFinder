@@ -24,7 +24,9 @@ import { sendPushToUser } from '../services/pushService';
 import type { AppEnv } from '../types';
 
 export const discoverRoutes = new Hono<AppEnv>();
-discoverRoutes.use('*', dbMiddleware, requireAuth);
+discoverRoutes.use('/discover', requireAuth, dbMiddleware);
+discoverRoutes.use('/likes', requireAuth, dbMiddleware);
+discoverRoutes.use('/likes/*', requireAuth, dbMiddleware);
 
 function computeAge(birthDate: string): number {
   const dob = new Date(birthDate);

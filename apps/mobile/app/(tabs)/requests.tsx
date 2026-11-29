@@ -16,6 +16,7 @@ export default function RequestsTab() {
   const { colors } = useCampusTheme();
   const { incomingRequests, approveRequest, declineRequest } = useMatchStore();
   const [matchedModal, setMatchedModal] = useState<ActiveMatchItem | null>(null);
+  const [modalVisible, setModalVisible] = useState(false);
 
   const handleApprove = (item: IncomingLikeItem) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
@@ -23,6 +24,7 @@ export default function RequestsTab() {
     const created = approveRequest(item.id);
     if (created) {
       setMatchedModal(created);
+      setModalVisible(true);
     }
   };
 
@@ -115,7 +117,12 @@ export default function RequestsTab() {
       </ScrollView>
 
       {/* Eşleşme Kutlama Modalı */}
-      <Modal visible={Boolean(matchedModal)} transparent animationType="fade" onRequestClose={() => setMatchedModal(null)}>
+      <Modal
+        visible={modalVisible && Boolean(matchedModal)}
+        transparent
+        animationType="none"
+        onRequestClose={() => setModalVisible(false)}
+      >
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.modalKicker, { color: colors.resonance }]}>🎉 KAMPÜS REZONANSI ONAYLANDI</Text>
@@ -133,7 +140,7 @@ export default function RequestsTab() {
               style={{ width: '100%' }}
               onPress={() => {
                 const matchId = matchedModal?.id;
-                setMatchedModal(null);
+                setModalVisible(false);
                 if (matchId) router.push(`/chat/${matchId}`);
               }}
             />
@@ -141,7 +148,7 @@ export default function RequestsTab() {
               title="İsteklere Devam Et"
               variant="ghost"
               style={{ width: '100%' }}
-              onPress={() => setMatchedModal(null)}
+              onPress={() => setModalVisible(false)}
             />
           </View>
         </View>

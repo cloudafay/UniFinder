@@ -12,7 +12,9 @@ const RegisterPushTokenSchema = z.object({
 });
 
 export const notificationRoutes = new Hono<AppEnv>();
-notificationRoutes.use('*', dbMiddleware, requireAuth);
+notificationRoutes.use('/notifications', requireAuth, dbMiddleware);
+notificationRoutes.use('/notifications/*', requireAuth, dbMiddleware);
+notificationRoutes.use('/push-tokens', requireAuth, dbMiddleware);
 
 notificationRoutes.get('/notifications', async (c) => {
   const { sub } = c.get('authUser');

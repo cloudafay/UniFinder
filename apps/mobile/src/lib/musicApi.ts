@@ -16,14 +16,16 @@ export async function searchCampusTracks(query: string): Promise<MusicAnthem[]> 
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
 
-  try {
-    const res = await apiClient.get<{ tracks: MusicAnthem[] }>(
-      `/v1/music/tracks?q=${encodeURIComponent(trimmed)}&limit=12`,
-      false,
-    );
-    if (res.tracks.length > 0) return res.tracks;
-  } catch {
-    // Yerel API çalışmıyorsa doğrudan herkese açık iTunes Search API kullan
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    try {
+      const res = await apiClient.get<{ tracks: MusicAnthem[] }>(
+        `/v1/music/tracks?q=${encodeURIComponent(trimmed)}&limit=12`,
+        false,
+      );
+      if (res.tracks.length > 0) return res.tracks;
+    } catch {
+      // API erişilemezse doğrudan herkese açık iTunes Search API kullan
+    }
   }
 
   try {
@@ -50,14 +52,16 @@ export async function searchCampusArtists(query: string): Promise<MusicArtist[]>
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
 
-  try {
-    const res = await apiClient.get<{ artists: MusicArtist[] }>(
-      `/v1/music/artists?q=${encodeURIComponent(trimmed)}&limit=10`,
-      false,
-    );
-    if (res.artists.length > 0) return res.artists;
-  } catch {
-    // Fallback
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    try {
+      const res = await apiClient.get<{ artists: MusicArtist[] }>(
+        `/v1/music/artists?q=${encodeURIComponent(trimmed)}&limit=10`,
+        false,
+      );
+      if (res.artists.length > 0) return res.artists;
+    } catch {
+      // Fallback
+    }
   }
 
   try {

@@ -47,8 +47,13 @@ export default function ProfilePreviewScreen() {
                 title={profile.musicProfile.anthem.title}
                 artistName={profile.musicProfile.anthem.artistName}
                 isPlaying={audio.activeTrackId === profile.musicProfile.anthem.trackId && audio.isPlaying}
+                isLoading={audio.loadingTrackId === profile.musicProfile.anthem.trackId}
                 onTogglePlay={() =>
-                  audio.toggleTrack(profile.musicProfile.anthem!.trackId, profile.musicProfile.anthem!.previewUrl)
+                  audio.toggleTrack(
+                    profile.musicProfile.anthem!.trackId,
+                    profile.musicProfile.anthem!.previewUrl,
+                    `${profile.musicProfile.anthem!.title} ${profile.musicProfile.anthem!.artistName}`,
+                  )
                 }
               />
             )}

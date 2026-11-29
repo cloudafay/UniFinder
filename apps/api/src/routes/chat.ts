@@ -8,7 +8,9 @@ import { sendPushToUser } from '../services/pushService';
 import type { AppEnv } from '../types';
 
 export const chatRoutes = new Hono<AppEnv>();
-chatRoutes.use('*', dbMiddleware, requireAuth);
+chatRoutes.use('/matches', requireAuth, dbMiddleware);
+chatRoutes.use('/matches/*', requireAuth, dbMiddleware);
+chatRoutes.use('/ws/*', requireAuth, dbMiddleware);
 
 chatRoutes.get('/matches', async (c) => {
   const { sub } = c.get('authUser');

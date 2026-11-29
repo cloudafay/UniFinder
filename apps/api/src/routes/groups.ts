@@ -20,7 +20,7 @@ const JoinGroupSchema = z.object({
 });
 
 export const groupRoutes = new Hono<AppEnv>();
-groupRoutes.use('*', dbMiddleware, requireAuth);
+groupRoutes.use('*', requireAuth, dbMiddleware);
 
 groupRoutes.get('/', async (c) => {
   const { sub, uni } = c.get('authUser');
