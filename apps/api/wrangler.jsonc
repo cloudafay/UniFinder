@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "unifinder-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+  "vars": {
+    "APP_ENV": "development",
+    "EMAIL_PROVIDER": "console",
+    "EMAIL_FROM": "UniFinder <noreply@unifinder.app>"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "CHAT_ROOMS", "class_name": "ChatRoomDO" },
+      { "name": "USER_PRESENCE", "class_name": "UserPresenceDO" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["ChatRoomDO", "UserPresenceDO"]
+    }
+  ],
+  "triggers": {
+    "crons": ["0 * * * *", "0 21 * * *"]
+  }
+}

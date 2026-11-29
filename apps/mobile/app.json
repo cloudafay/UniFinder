@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "UniFinder",
+    "slug": "unifinder",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "unifinder",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F7F5F0"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.unifinder.campus",
+      "infoPlist": {
+        "NSCameraUsageDescription": "UniFinder profil ve kampüs hikayesi fotoğrafı çekmek için kamera erişimi ister.",
+        "NSPhotoLibraryUsageDescription": "UniFinder profil ve hikaye fotoğrafı seçmek için galeri erişimi ister.",
+        "NSLocationWhenInUseUsageDescription": "UniFinder yakındaki kampüs öğrencilerini ve etkinliklerini göstermek için konum izni ister."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FF5A36"
+      },
+      "package": "com.unifinder.campus",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "UniFinder profil fotoğraflarını seçmek için galeri erişimine ihtiyaç duyar.",
+          "cameraPermission": "UniFinder kampüs fotoğrafları ve doğrulama selfiesi için kamera erişimine ihtiyaç duyar."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "UniFinder yakın kampüsleri ve etkinlikleri gösterebilmek için konumuna ihtiyaç duyar."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

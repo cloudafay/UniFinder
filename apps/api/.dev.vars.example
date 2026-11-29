@@ -1,0 +1,15 @@
+# Yerel geliştirme gizli anahtarları (.dev.vars olarak kopyalayın - ASLA git'e eklemeyin)
+DATABASE_URL=postgresql://user:password@ep-example.eu-central-1.aws.neon.tech/unifinder?sslmode=require
+JWT_SECRET=replace-with-at-least-32-random-bytes-secret-key
+
+# E-posta sağlayıcı: console (yerel log) | brevo (300/gün ücretsiz) | resend (3000/ay ücretsiz)
+EMAIL_PROVIDER=console
+EMAIL_FROM=UniFinder <noreply@unifinder.app>
+BREVO_API_KEY=
+RESEND_API_KEY=
+
+# Medya depolama: cloudinary (kartsız ücretsiz) | r2 (10 GB + 0 egress)
+STORAGE_PROVIDER=cloudinary
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=

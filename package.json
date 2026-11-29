@@ -1,0 +1,20 @@
+{
+  "name": "unifinder-monorepo",
+  "version": "2.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "dev:api": "pnpm --filter @unifinder/api dev",
+    "dev:mobile": "pnpm --filter @unifinder/mobile start",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:generate": "pnpm --filter @unifinder/api db:generate",
+    "db:migrate": "pnpm --filter @unifinder/api db:migrate",
+    "cf:types": "pnpm --filter @unifinder/api cf-typegen"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}
